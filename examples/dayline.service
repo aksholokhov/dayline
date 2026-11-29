@@ -1,0 +1,16 @@
+# Copy to ~/.config/systemd/user/, then (once Waybar's config listens for the same signal):
+#   systemctl --user daemon-reload && systemctl --user enable --now dayline.service
+[Unit]
+Description=Today's weather for Waybar (dayline)
+PartOf=graphical-session.target
+After=graphical-session.target waybar.service
+
+[Service]
+ExecStart=%h/.local/bin/dayline run --signal 9
+Restart=on-failure
+RestartSec=10
+UMask=0077
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target
