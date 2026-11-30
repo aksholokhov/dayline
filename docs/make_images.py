@@ -4,7 +4,9 @@
   docs/make_images.py           everything with made-up weather
   docs/make_images.py cities    today's forecasts for six big cities, from Open-Meteo
 """
+import html
 import os
+import re
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -12,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from dayline import art, weather  # noqa: E402
+from dayline import art, hover, weather  # noqa: E402
 from dayline.weather import Day   # noqa: E402
 
 FONT = os.environ.get("DAYLINE_FONT", "/usr/share/fonts/TTF/MesloLGSNerdFont-Regular.ttf")
@@ -124,6 +126,25 @@ def types():
     save(im, "weather.png", optimize=True)
 
 
+def hovering():
+    """The box on the hour you point at, with its details (the numbers are made up)."""
+    hour, pad, z = 14, 48, 2
+    x = dict(weather_code=95, temperature_2m=STORMY.temps[hour], relative_humidity_2m=88, wind_speed_10m=14,
+             wind_direction_10m=225, wind_gusts_10m=31, precipitation_probability=90)
+    lines = [html.unescape(re.sub("<.*?>", "", line)) for line in hover.text("Home", hour, x).split(hover.BREAK)]
+    im = Image.new("RGB", (1248 + 2 * pad, 2 * pad + 120 + 24 + 34 * len(lines) + 28), PAGE)
+    d = ImageDraw.Draw(im)
+    im.paste(strip(STORMY, 13.4, z), (pad, pad))
+    box = Image.open(os.path.join(os.path.dirname(HERE), "examples", "hours", f"{hour:02d}.png"))
+    im.paste(box.resize((box.width * z, box.height * z), Image.NEAREST), (pad + hour * 52, pad))
+    w = int(max(d.textlength(line, font=font(24)) for line in lines)) + 40
+    left, top = pad + hour * 52 + 26 - w // 2, pad + 120 + 24
+    d.rectangle((left, top, left + w, top + 34 * len(lines) + 24), fill=PANEL, outline="#d8a657", width=2)
+    for i, line in enumerate(lines):
+        d.text((left + 20, top + 12 + 34 * i), line, font=font(24), fill=TEXT)
+    save(im, "hover.png", optimize=True)
+
+
 THEMES = {
     "dark": dict(bg="#282828", fg="#d4be98", on="#fbf1c7", a="#4f6b52", b="#5a524c", c="#3f626b", d="#5f4459",
                  e="#9c4a30"),
@@ -166,8 +187,8 @@ def bars():
             d.rectangle((x, 0, x + arrow, 60), fill=t[left])
             d.polygon([(x + arrow, 0), (x, 30), (x + arrow, 60)], fill=t[key])
         im.paste(strip(STORMY, 13.4), (1440 - 312, 0))
-        d.text((1440 - 312 - 20, 30), "Sat 28 Nov", font=f, fill=t["fg"], anchor="rm")
-        d.text((1440 + 312 + 20, 30), "13:24", font=f, fill=t["fg"], anchor="lm")
+        d.text((1440 - 312 - 60, 30), "Sat 28 Nov", font=f, fill=t["fg"], anchor="rm")
+        d.text((1440 + 312 + 60, 30), "13:24", font=f, fill=t["fg"], anchor="lm")
         save(im, f"bar-{mode}.png", optimize=True)
 
 
@@ -189,5 +210,5 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["cities"]:
         cities()
     else:
-        for make in (hero, animation, anatomy, types, bars):
+        for make in (hero, animation, anatomy, types, hovering, bars):
             make()

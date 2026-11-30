@@ -30,6 +30,13 @@ ignores the screen's scale, so it can look blurry on high-resolution screens. So
 cuts it into **24 slices**, and makes each one its own `image` module. Waybar reads a tooltip from one line of
 Pango markup, so line breaks are written as `&#10;`.
 
+**The box** shows which hour you're pointing at, because each one is only 13 px wide. Waybar marks the hour as
+hovered, but its CSS can only draw behind a picture, so that hour's slice is hidden and the box behind it shows.
+A see-through slice kept some of the weather, but made the time hard to read. The boxes never change, so
+they're ordinary images (`examples/hours`) and dayline doesn't have to draw them.
+
+![The hover box](docs/hover.png)
+
 ## Forecasts
 - [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **today and tomorrow** every 15 minutes, so
   there's still a picture after midnight when offline. After a failure, it retries after 1, 2, 4, 8 and then 15
@@ -57,3 +64,4 @@ Fog started as stripes. The soft bank (B) won:
 | `dayline/places.py` | finds places and saves them privately |
 | `dayline/app.py` | saved forecasts, slices for Waybar, the background loop and opening linecast |
 | `dayline/cli.py` | the command |
+| `examples/hours/make.py` | draws the hover boxes |

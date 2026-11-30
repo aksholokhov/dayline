@@ -22,12 +22,15 @@ again, and **no cloud is ever cut in half**.
   own lightning bolt.
 - **The high and low,** in gold and pale blue. A mark in the same colour shows when each one happens.
 - **Details for every hour:** hover for the temperature, conditions, humidity, wind and any chance of rain or snow.
+  A box shows which hour you're pointing at, before the details appear.
 - **A forecast that works offline:** it also saves tomorrow's, so there's still a picture after midnight. If the
   forecast gets old, the marker turns red.
 - **Your place, or anywhere else:** `dayline place "Paris" FR` switches the picture to Paris and its time zone.
 - **More detail in one click:** it can open [linecast](https://github.com/ashuttl/linecast), a wonderful weather app
   for the terminal, for the same place.
 - **Just Python:** no API key and no other Python packages.
+
+![A box marked 2 PM over the storm, with that hour's details below](docs/hover.png)
 
 ![Every kind of weather](docs/weather.png)
 
@@ -58,11 +61,16 @@ best with a bar 30 px tall.
    ```
 
 3. **Add it to Waybar.** This prints 24 modules, one for each hour, to paste into your config. Add
-   [`examples/style.css`](examples/style.css) to your stylesheet too, then restart Waybar.
+   [`examples/style.css`](examples/style.css) to your stylesheet too, copy the hover boxes next to it, then restart
+   Waybar.
 
    ```sh
    ~/.local/share/dayline/examples/config.py
+   cp -r ~/.local/share/dayline/examples/hours ~/.config/waybar/
    ```
+
+   If you don't want the boxes, skip the `cp` and leave out the optional part of `style.css`. To change how they
+   look, edit and run `make.py` in your copy of `hours`, then restart Waybar.
 
    To open [linecast](https://github.com/ashuttl/linecast) when you click the picture, install it and add your
    terminal's command, for example `--click "foot dayline open"`.
