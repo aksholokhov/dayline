@@ -1,8 +1,10 @@
-"""Open-Meteo: fetch one place's whole calendar day and turn it into a Day."""
+"""Open-Meteo: fetch yesterday, today and tomorrow, and turn 24 hours of them into a Day."""
+import datetime as dt
 import json
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from zoneinfo import ZoneInfo
 
 URL = "https://api.open-meteo.com/v1/forecast"
 HOURLY = ("temperature_2m", "relative_humidity_2m", "weather_code", "cloud_cover", "is_day",
@@ -22,14 +24,30 @@ ALWAYS_DAY, ALWAYS_NIGHT = "day", "night"
 
 @dataclass
 class Day:
-    date: str                      # YYYY-MM-DD, in the place's own time zone
-    kinds: list                    # 24 kinds of weather, one per clock hour
+    """24 hours of weather. Either one calendar day (parse) or a window that starts at any hour
+    (window). Times are hours since the first hour, so a window's are too."""
+    date: str                      # YYYY-MM-DD, in the place's own time zone (a window: the date "now" is on)
+    kinds: list                    # 24 kinds of weather, one per hour
     temps: list                    # 24 temperatures (°F); None where the forecast has a gap
-    sunrise: float = 6.0           # hours since midnight
+    sunrise: float = 6.0           # hours since the start
     sunset: float = 18.0
     polar: str = ""                # ALWAYS_DAY or ALWAYS_NIGHT when the sun doesn't rise or set
     hours: list = field(default_factory=list)   # 24 dicts of raw hourly values, for the hover text
     timezone: str = "UTC"
+    light: list = None             # a window: every (sunrise, sunset) that touches it; else from the 3 above
+    clock0: int = 0                # the clock hour of the first hour
+    origin: int = None             # a window: its first hour, counted from 1970, for the random seeds
+    dates: list = field(default_factory=list)   # a window: the date of each hour
+    missing: list = field(default_factory=list)  # a window: hours the forecast doesn't cover
+
+    def lit(self):
+        """[(sunrise, sunset)] in hours since the start. A day of midnight sun reaches far past both
+        ends (+-999); a polar night has none."""
+        if self.light is not None:
+            return self.light
+        if self.polar:
+            return [(-999, 999)] if self.polar == ALWAYS_DAY else []
+        return [(self.sunrise, self.sunset)]
 
 
 def kind_of(code, cloud):
@@ -79,12 +97,65 @@ def parse(data, date=None):
     return day
 
 
+def window(data, start):
+    """24 hours from `start` (seconds since 1970, on an hour) -> Day. Counts real hours, so on a
+    clock change an hour is repeated or skipped. Hours the forecast doesn't cover are listed in
+    Day.missing and drawn blank; the fourth hour (now) must be covered."""
+    h, daily = data["hourly"], data["daily"]
+    tz = ZoneInfo(data.get("timezone") or "UTC")
+    by_stamp = {}
+    for i, stamp in enumerate(h["time"]):
+        by_stamp.setdefault(stamp[:13], {k: h[k][i] for k in HOURLY if k in h})
+    hours, dates, missing = [], [], []
+    for i in range(24):
+        local = dt.datetime.fromtimestamp(start + 3600 * i, tz)
+        x = by_stamp.get(local.strftime("%Y-%m-%dT%H"))
+        hours.append(x or {})
+        dates.append(local.date().isoformat())
+        if x is None:
+            missing.append(i)
+    if 3 in missing:
+        raise ValueError("the forecast doesn't cover now")
+    known = [x for x in hours if x]
+    kinds = []
+    for i, x in enumerate(hours):              # a missing hour borrows the nearest one's kind (drawn blank)
+        if not x:
+            x = min((y for y in range(24) if y not in missing), key=lambda y: (abs(y - i), y))
+            x = hours[x]
+        kinds.append(kind_of(x.get("weather_code"), x.get("cloud_cover")))
+    first = dt.datetime.fromtimestamp(start, tz)
+    light = []
+    for n, date in enumerate(daily["time"]):
+        midnight = dt.datetime.fromisoformat(date).replace(tzinfo=tz).timestamp()
+        span = [x.get("is_day") for stamp, x in by_stamp.items() if stamp.startswith(date)]
+        rise, sset = daily["sunrise"][n], daily["sunset"][n]
+        def at(stamp):
+            return (dt.datetime.fromisoformat(stamp).replace(tzinfo=tz).timestamp() - start) / 3600
+        if span and all(span):                 # midnight sun: runs off the ends of the forecast
+            a = -999 if n == 0 else (midnight - start) / 3600
+            b = 999 if n == len(daily["time"]) - 1 else at(daily["time"][n + 1] + "T00:00")
+            light.append((a, b))
+        elif rise and sset and at(sset) - at(rise) >= 0.02:
+            light.append((at(rise), at(sset)))
+    merged = []
+    for a, b in sorted(light):
+        if merged and a <= merged[-1][1] + 0.01:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    if not known:
+        raise ValueError("no hours in the window")
+    return Day(date=dates[3], kinds=kinds, temps=[x.get("temperature_2m") for x in hours], hours=hours,
+               timezone=data.get("timezone", "UTC"), light=merged, clock0=first.hour,
+               origin=int(start // 3600), dates=dates, missing=missing)
+
+
 def url_for(lat, lon):
     """Coordinates are rounded to 2 decimals (under a mile) before they're sent."""
     return URL + "?" + urllib.parse.urlencode({
         "latitude": f"{lat:.2f}", "longitude": f"{lon:.2f}", "hourly": ",".join(HOURLY),
         "daily": "sunrise,sunset", "temperature_unit": "fahrenheit", "wind_speed_unit": "mph",
-        "precipitation_unit": "inch", "timezone": "auto", "forecast_days": 2}, safe=",")
+        "precipitation_unit": "inch", "timezone": "auto", "past_days": 1, "forecast_days": 2}, safe=",")
 
 
 def get_json(url, timeout=15):
@@ -94,7 +165,8 @@ def get_json(url, timeout=15):
 
 
 def fetch_raw(lat, lon):
-    """Today and tomorrow, so there's still a picture after midnight when offline."""
+    """Yesterday, today and tomorrow: the window reaches 3 hours back and 20 ahead, and there's
+    still a picture for most of a day offline."""
     data = get_json(url_for(lat, lon))
     parse(data)                    # don't let a broken response replace a good forecast
     return data

@@ -1,7 +1,7 @@
 <h1 align="center">dayline</h1>
 
 <p align="center"><b>Today's weather as a tiny pixel-art landscape for <a href="https://github.com/Alexays/Waybar">Waybar</a>.</b><br>
-Midnight to midnight, with noon in the middle and a marker for right now.</p>
+The last 3 hours and the next 20, with right now always in the same place.</p>
 
 <p align="center"><img src="docs/day.gif" alt="A stormy day: the marker moves from night, through sunrise, rain and lightning, to sunset and night" width="100%"></p>
 
@@ -18,13 +18,13 @@ again, and **no cloud is ever cut in half**.
 ## What you can see
 ![Labels pointing to the high, low, storm, current time, sunrise, noon, sunset and 3 AM](docs/anatomy.png)
 
-- **The whole day at a glance:** sunrise, sunset, the moon, and 11 kinds of weather. Even a one-hour storm gets its
+- **The next day at a glance:** every sunrise and sunset in it, the moon, and 11 kinds of weather. Even a one-hour storm gets its
   own lightning bolt.
-- **The high and low,** in gold and pale blue. A mark in the same colour shows when each one happens.
+- **The high and low** of those 24 hours, in gold and pale blue. A mark in the same colour shows when each one happens.
 - **Details for every hour:** hover for the temperature, conditions, humidity, wind and any chance of rain or snow.
-  A box shows which hour you're pointing at, before the details appear.
-- **A forecast that works offline:** it also saves tomorrow's, so there's still a picture after midnight. If the
-  forecast gets old, the marker turns red.
+  A box shows which hour you're pointing at; hours that aren't today name their day ("Thu 3 AM").
+- **A forecast that works offline:** it saves yesterday's, today's and tomorrow's, so the picture keeps going for
+  most of a day without a connection; hours it doesn't cover are blank. If the forecast gets old, the marker turns red.
 - **Your place, or anywhere else:** `dayline place "Paris" FR` switches the picture to Paris and its time zone.
 - **More detail in one click:** it can open [linecast](https://github.com/ashuttl/linecast), a wonderful weather app
   for the terminal, for the same place.
@@ -87,7 +87,7 @@ best with a bar 30 px tall.
    The service starts with `graphical-session.target`. If your desktop doesn't use that, run
    `dayline run --signal 9` when it starts.
 
-**Keep noon in the middle of the screen:** put things of equal width on each side of the picture, such as the date and
+**Keep the picture in the middle of the screen:** put things of equal width on each side of it, such as the date and
 time. [`examples/clock.sh`](examples/clock.sh) shows them in the chosen place's time zone.
 
 ## Use

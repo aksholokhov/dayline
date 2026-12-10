@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Draw the boxes style.css shows when hovering over an hour of dayline: 00.png to 23.png, next to this file.
+"""Draw the box style.css shows when hovering over an hour of dayline: frame.png, next to this file.
 
-Each is 26x60, for a 13x30 slice on a 2x screen, with the hour above AM or PM. Only needed to change how
-they look: the images are in git. No extra packages needed.
+It's 26x60, for a 13x30 slice on a 2x screen. The picture is a rolling window, so a slice is a different
+hour every hour and the box can't name it; the hover text does. Only needed to change how it looks: the
+image is in git. No extra packages needed. write() and GLYPHS are kept for a box with text in it.
 """
 import pathlib
 import struct
@@ -41,8 +42,5 @@ def png(rows):
             + part(b"IDAT", zlib.compress(raw, 9)) + part(b"IEND", b""))
 
 
-for hour in range(24):
-    rows = [[BG if EDGE <= x < W - EDGE and EDGE <= y < H - EDGE else GOLD for x in range(W)] for y in range(H)]
-    write(rows, str(hour % 12 or 12), 13, TEXT)
-    write(rows, "AM" if hour < 12 else "PM", 33, GOLD)
-    (pathlib.Path(__file__).resolve().parent / f"{hour:02d}.png").write_bytes(png(rows))
+rows = [[BG if EDGE <= x < W - EDGE and EDGE <= y < H - EDGE else GOLD for x in range(W)] for y in range(H)]
+(pathlib.Path(__file__).resolve().parent / "frame.png").write_bytes(png(rows))

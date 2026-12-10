@@ -32,10 +32,11 @@ def falling(x):
     return "rain or snow" if temp is not None and temp <= 36 else "rain"
 
 
-def text(place, hour, x, stale=None):
-    """x: one of Day.hours. stale: the forecast's age in minutes, if it's old."""
+def text(place, hour, x, stale=None, weekday=None):
+    """x: one of Day.hours. stale: the forecast's age in minutes, if it's old. weekday: for an hour
+    that isn't today ("Thu")."""
     e = html.escape
-    lines = [f"<b>{e(place)} · {clock(hour)}</b>"]
+    lines = [f"<b>{e(place)} · {weekday + ' ' if weekday else ''}{clock(hour)}</b>"]
     temp, code = x.get("temperature_2m"), x.get("weather_code")
     top = [f"{round(temp)}°F"] if temp is not None else []
     if code is not None:
@@ -61,4 +62,4 @@ def text(place, hour, x, stale=None):
 
 
 def missing(place):
-    return BREAK.join([f"<b>{html.escape(place)}</b>", "No forecast for today yet"])
+    return BREAK.join([f"<b>{html.escape(place)}</b>", "No forecast for now yet"])

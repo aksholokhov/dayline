@@ -16,6 +16,7 @@ AT_LEAST = 60                    # even when asked again
 STALE = 60 * 60                  # warn when it's older than this
 OLD_RULER = art.rgb("#ea6962")   # the ruler turns red then
 SLICES, SLICE_W = 24, art.OUT_W // 24
+PAST = 3                         # hours of the past on the left; "now" is always the fourth slice
 
 
 def runtime():
@@ -82,13 +83,21 @@ def update(place, now=None, asked=False):
     return error
 
 
-def today(place, now):
-    """(Day or None, age of the forecast in minutes if it's old, else None)"""
+def window_start(place, now):
+    """The start of the picture: the start of the current hour, PAST hours ago (seconds since 1970).
+    From the local clock, so places half an hour off UTC start on their own hours."""
+    here = local_now(place, now)
+    return here.replace(minute=0, second=0, microsecond=0).timestamp() - PAST * 3600
+
+
+def current(place, now):
+    """(Day or None, age of the forecast in minutes if it's old, else None): the 24 hours from
+    PAST hours ago."""
     cache = read_cache(place)
     if not cache["data"]:
         return None, None
     try:
-        day = weather.parse(cache["data"], local_now(place, now).date().isoformat())
+        day = weather.window(cache["data"], window_start(place, now))
     except (ValueError, KeyError, IndexError, TypeError):
         return None, None
     old = max(0, now - cache["fetched"])
@@ -103,21 +112,27 @@ def draw(place=None, now=None):
     out = places.private_dir(runtime())
     if place:
         here = local_now(place, now)
-        hour = here.hour + here.minute / 60
         name = places.label(place)
-        day, stale = today(place, now)
+        day, stale = current(place, now)
     else:
-        local = dt.datetime.fromtimestamp(now)
-        hour, name, day, stale = local.hour + local.minute / 60, "Set a place: dayline home ZIP COUNTRY", None, None
+        here = dt.datetime.fromtimestamp(now).astimezone()
+        name, day, stale = "Set a place: dayline home ZIP COUNTRY", None, None
+    at = PAST + here.minute / 60                       # the ruler: always in the fourth slice
+    clock0 = (here.hour - PAST) % 24
     if day:
-        rows = art.render(day, hour, OLD_RULER if stale is not None else art.CREAM)
+        rows = art.render(day, at, OLD_RULER if stale is not None else art.CREAM)
     else:
-        rows = art.blank(hour)
+        rows = art.blank(at, clock0)
     files = {}
     for i in range(SLICES):
         path = os.path.join(out, f"{i:02d}.png")
         files[path] = png.encode([row[i * SLICE_W:(i + 1) * SLICE_W] for row in rows])
-        tip = hover.text(name, i, day.hours[i], stale) if day else hover.missing(name)
+        if day:
+            other = day.dates[i] != day.date               # yesterday's or tomorrow's hours name the day
+            weekday = dt.date.fromisoformat(day.dates[i]).strftime("%a") if other else None
+            tip = hover.text(name, (day.clock0 + i) % 24, day.hours[i], stale, weekday)
+        else:
+            tip = hover.missing(name)
         files[path[:-3] + "txt"] = f"{path}\n{tip}\n"
     for path, data in files.items():
         places.write(path, data)

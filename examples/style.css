@@ -1,31 +1,8 @@
 /* Add this to ~/.config/waybar/style.css: no gaps between the 24 pieces */
 #image { padding: 0; margin: 0; }
 
-/* Optional: a box with the time on the hour you hover over. Copy the hours folder next to style.css first.
-   CSS can't draw over the picture, only behind it, so that hour's picture is hidden. */
-#image:hover { background-size: 13px 30px; background-position: center; background-repeat: no-repeat; }
+/* Optional: a box on the hour you hover over (its time is in the hover text). Copy the hours folder next to
+   style.css first. CSS can't draw over the picture, only behind it, so that hour's picture is hidden. */
+#image:hover { background-image: url("hours/frame.png"); background-size: 13px 30px;
+               background-position: center; background-repeat: no-repeat; }
 #image:hover image { opacity: 0; }
-#image.h00:hover { background-image: url("hours/00.png"); }
-#image.h01:hover { background-image: url("hours/01.png"); }
-#image.h02:hover { background-image: url("hours/02.png"); }
-#image.h03:hover { background-image: url("hours/03.png"); }
-#image.h04:hover { background-image: url("hours/04.png"); }
-#image.h05:hover { background-image: url("hours/05.png"); }
-#image.h06:hover { background-image: url("hours/06.png"); }
-#image.h07:hover { background-image: url("hours/07.png"); }
-#image.h08:hover { background-image: url("hours/08.png"); }
-#image.h09:hover { background-image: url("hours/09.png"); }
-#image.h10:hover { background-image: url("hours/10.png"); }
-#image.h11:hover { background-image: url("hours/11.png"); }
-#image.h12:hover { background-image: url("hours/12.png"); }
-#image.h13:hover { background-image: url("hours/13.png"); }
-#image.h14:hover { background-image: url("hours/14.png"); }
-#image.h15:hover { background-image: url("hours/15.png"); }
-#image.h16:hover { background-image: url("hours/16.png"); }
-#image.h17:hover { background-image: url("hours/17.png"); }
-#image.h18:hover { background-image: url("hours/18.png"); }
-#image.h19:hover { background-image: url("hours/19.png"); }
-#image.h20:hover { background-image: url("hours/20.png"); }
-#image.h21:hover { background-image: url("hours/21.png"); }
-#image.h22:hover { background-image: url("hours/22.png"); }
-#image.h23:hover { background-image: url("hours/23.png"); }

@@ -4,7 +4,10 @@
 
 ## The picture
 - **Size:** a 156×15 canvas with big pixels, enlarged 4× to 624×60. On a 2× screen that's 312×30 in Waybar, or
-  **13 px per hour**, with noon exactly in the middle.
+  **13 px per hour**.
+- **A rolling window:** the 24 hours from 3 hours ago, so "now" is always in the fourth hour and the rest is
+  what's coming. The high and low are the window's, and a window can hold a sunset and the next sunrise (or two
+  sunsets): everything about the sun goes through `Day.lit()`. Before 2026-12 it was midnight to midnight.
 - **One sky:** the sky is painted once for the whole day. Its colour depends only on the time, sunrise, sunset and
   cloud cover. Stretches of weather join by colour alone, with dithering only where the sky changes.
 - **Whole shapes:** small clouds come in five fixed widths, and only ones that fit are used. Every cloud,
@@ -18,7 +21,9 @@
   If the low would overlap the high, only the high is drawn. The current-time marker passes behind the numbers.
 - **Hour marks:** bolder every 3 hours. They and the marker use real pixels (26 per hour), because an hour is
   6.5 big pixels.
-- **Same forecast, same picture:** random choices use seeds made from the date and the stretch's start hour.
+- **Same forecast, same picture:** random choices use seeds made from the stretch's start hour, counted from 1970,
+  so as the window moves the art slides left with its hours instead of being redrawn. Only a stretch cut by the
+  left edge changes, because its start hour does.
 - **Unusual days:** clock changes, midnight sun, polar night, very short days and sunsets after midnight all work.
   Only forecast weather is drawn. A 30% chance of rain appears only when you hover.
 
@@ -32,14 +37,16 @@ Pango markup, so line breaks are written as `&#10;`.
 
 **The box** shows which hour you're pointing at, because each one is only 13 px wide. Waybar marks the hour as
 hovered, but its CSS can only draw behind a picture, so that hour's slice is hidden and the box behind it shows.
-A see-through slice kept some of the weather, but made the time hard to read. The boxes never change, so
-they're ordinary images (`examples/hours`) and dayline doesn't have to draw them.
+It used to print the hour, but in a rolling window a slice is a different hour every hour, and CSS can't change
+its image without reloading Waybar. So it's a plain frame (`examples/hours/frame.png`) and the hover text names
+the hour, with the day if it isn't today.
 
 ![The hover box](docs/hover.png)
 
 ## Forecasts
-- [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **today and tomorrow** every 15 minutes, so
-  there's still a picture after midnight when offline. After a failure, it retries after 1, 2, 4, 8 and then 15
+- [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **yesterday, today and tomorrow** every 15
+  minutes, so the window is covered and there's still a picture for most of a day offline. Hours the forecast
+  doesn't cover are drawn blank; with no forecast for the current hour, the whole bar is. After a failure, it retries after 1, 2, 4, 8 and then 15
   minutes, and keeps the last forecast.
 - After an hour without a new forecast, the marker turns red and the hover text says how old the forecast is. If
   there's nothing for today, you get a plain dark bar that can't be mistaken for weather.

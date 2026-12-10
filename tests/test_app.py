@@ -24,13 +24,14 @@ def at(place, *when):
     return dt.datetime(*when, tzinfo=ZoneInfo(place["timezone"])).timestamp()
 
 
-def response(first="2026-11-28", tz="America/New_York"):
-    days = [dt.date.fromisoformat(first) + dt.timedelta(days=i) for i in range(2)]
+def response(first="2026-11-28", tz="America/New_York", days=2):
+    days = [dt.date.fromisoformat(first) + dt.timedelta(days=i) for i in range(days)]
+    n_h = 24 * len(days)
     h = {"time": [f"{d}T{n:02d}:00" for d in days for n in range(24)]}
     for k in weather.HOURLY:
-        h[k] = [1] * 48
-    h["temperature_2m"] = [40 + n for n in range(48)]
-    h["is_day"] = [int(7 <= n % 24 <= 16) for n in range(48)]
+        h[k] = [1] * n_h
+    h["temperature_2m"] = [40 + n for n in range(n_h)]
+    h["is_day"] = [int(7 <= n % 24 <= 16) for n in range(n_h)]
     return {"hourly": h, "timezone": tz, "daily": {"time": [str(d) for d in days],
             "sunrise": [f"{d}T07:05" for d in days], "sunset": [f"{d}T16:40" for d in days]}}
 
@@ -119,22 +120,24 @@ class Forecast(Base):
             with mock.patch("dayline.weather.get_json", **bad):
                 msg = app.update(NY, t)
             self.assertNotIn("40.71", msg)
-            self.assertIsNotNone(app.today(NY, t)[0])
+            self.assertIsNotNone(app.current(NY, t)[0])
         self.assertEqual(app.read_cache(NY)["fails"], 3)
         self.assertEqual(stat.S_IMODE(os.stat(app.cache_path(NY)).st_mode), 0o600)
 
     def test_offline_after_midnight_then_out_of_date(self):
         self.get(return_value=response())
         app.update(NY, at(NY, 2026, 11, 28, 23, 50))
-        day, stale = app.today(NY, at(NY, 2026, 11, 29, 0, 20))
-        self.assertEqual((day.date, day.temps[0], stale), ("2026-11-29", 64, None))
-        day, stale = app.today(NY, at(NY, 2026, 11, 29, 3, 0))
-        self.assertEqual(stale, 190)
-        self.assertEqual(app.today(NY, at(NY, 2026, 11, 30, 0, 1)), (None, None))
+        day, stale = app.current(NY, at(NY, 2026, 11, 29, 0, 20))
+        self.assertEqual((day.date, day.temps[0], day.temps[3], stale), ("2026-11-29", 61, 64, None))
+        day, stale = app.current(NY, at(NY, 2026, 11, 29, 3, 0))
+        self.assertEqual((stale, day.missing), (190, []))
+        day, _ = app.current(NY, at(NY, 2026, 11, 29, 22, 0))
+        self.assertEqual(day.missing, list(range(5, 24)))                  # past the end of the forecast
+        self.assertEqual(app.current(NY, at(NY, 2026, 11, 30, 0, 1)), (None, None))
 
     def test_damaged_cache(self):
         places.write(app.cache_path(NY), "{half")
-        self.assertEqual(app.today(NY, 0), (None, None))
+        self.assertEqual(app.current(NY, 0), (None, None))
         self.get(return_value=response())
         self.assertIsNone(app.update(NY, 1000))
         self.assertIsNotNone(app.read_cache(NY)["data"])
@@ -159,9 +162,9 @@ class Draw(Base):
         slices = [self.pixels(i) for i in range(24)]
         self.assertEqual({(len(s), len(s[0])) for s in slices}, {(60, 26)})
         joined = [[px for s in slices for px in s[y]] for y in range(60)]
-        self.assertEqual(joined, art.render(app.today(NY, t)[0], 14.5))
-        path, tip, end = self.slice_text(14)
-        self.assertEqual((path, end), (os.path.join(app.runtime(), "14.png"), ""))
+        self.assertEqual(joined, art.render(app.current(NY, t)[0], 3.5))
+        path, tip, end = self.slice_text(3)                 # now is always the fourth slice
+        self.assertEqual((path, end), (os.path.join(app.runtime(), "03.png"), ""))
         self.assertTrue(tip.startswith("<b>Home · 2 PM</b>&#10;54°F · Mostly clear&#10;Humidity 1%"), tip)
         self.assertFalse([f for f in os.listdir(app.runtime()) if f.startswith(".tmp")])
 
@@ -171,19 +174,22 @@ class Draw(Base):
         t = at(NY, 2026, 11, 28, 20, 0)                     # already 2 AM on the 29th in Paris
         app.update(PARIS, t)
         app.draw(now=t)
-        self.assertEqual(app.today(PARIS, t)[0].date, "2026-11-29")
+        self.assertEqual(app.current(PARIS, t)[0].date, "2026-11-29")
         with open(os.path.join(app.runtime(), "timezone")) as f:
             self.assertEqual(f.read(), "Europe/Paris\n")
-        self.assertEqual(self.pixels(2)[30][0], art.CREAM)
-        self.assertIn("Paris, Île-de-France Region, FR · 2 AM", self.slice_text(2)[1])
+        self.assertEqual(self.pixels(3)[30][0], art.CREAM)
+        self.assertIn("Paris, Île-de-France Region, FR · 2 AM", self.slice_text(3)[1])
+        # 11 PM on the 28th isn't in this forecast: blank, and the hover text says so
+        self.assertIn("Sat 11 PM</b>&#10;No data for this hour", self.slice_text(0)[1])
+        self.assertEqual(self.pixels(0)[4][13], art.INK)
 
     def test_old_forecast_warns_and_turns_the_ruler_red(self):
         places.save({"home": NY, "away": None})
         self.get(return_value=response())
         app.update(NY, at(NY, 2026, 11, 28, 8, 0))
         app.draw(now=at(NY, 2026, 11, 28, 12, 0))
-        self.assertIn("⚠ Forecast is 4 h old", self.slice_text(12)[1])
-        self.assertEqual(self.pixels(12)[20][0], art.rgb("#ea6962"))
+        self.assertIn("⚠ Forecast is 4 h old", self.slice_text(3)[1])
+        self.assertEqual(self.pixels(3)[20][0], art.rgb("#ea6962"))
 
     def test_no_place_or_no_forecast(self):
         app.draw(now=at(NY, 2026, 11, 28, 8, 0))
@@ -191,8 +197,57 @@ class Draw(Base):
         self.assertFalse(os.path.exists(os.path.join(app.runtime(), "timezone")))
         places.save({"home": NY, "away": None})
         app.draw(now=at(NY, 2026, 11, 28, 8, 0))
-        self.assertEqual(self.slice_text(5)[1], "<b>Home</b>&#10;No forecast for today yet")
+        self.assertEqual(self.slice_text(5)[1], "<b>Home</b>&#10;No forecast for now yet")
         self.assertEqual(self.pixels(5)[5][5], art.INK)
+
+
+class Window(Base):
+    """The picture is the 24 hours from 3 hours ago."""
+
+    def day_at(self, *when, place=NY, data=None):
+        return weather.window(data or response("2026-11-27", days=3), app.window_start(place, at(place, *when)))
+
+    def test_after_midnight_it_starts_yesterday(self):
+        d = self.day_at(2026, 11, 28, 1, 40)
+        self.assertEqual((d.clock0, d.date, d.dates[0], d.dates[23], d.missing), (22, "2026-11-28", "2026-11-27",
+                                                                                   "2026-11-28", []))
+        self.assertEqual(d.temps[:4], [40 + 22, 40 + 23, 40 + 24, 40 + 25])
+
+    def test_every_sunrise_and_sunset_in_it(self):
+        d = self.day_at(2026, 11, 28, 15, 0)             # 12 PM to 12 PM: a sunset, then a sunrise
+        lit = d.lit()
+        self.assertEqual(len(lit), 3)
+        self.assertAlmostEqual(lit[1][1], 4 + 40 / 60)  # today's sunset, 4:40 PM, 4.67 h in
+        self.assertAlmostEqual(lit[2][0], 19 + 5 / 60)  # tomorrow's sunrise
+        c = art.paint(d)
+        self.assertGreater(art.darkness(d, 12), .99)    # midnight
+        self.assertEqual((art.darkness(d, 2), art.darkness(d, 22)), (0, 0))
+        self.assertEqual(sum(1 for p in c.placed if p[0] == "sun"), 1)
+
+    def test_the_art_slides_with_the_hours(self):
+        a, b = self.day_at(2026, 11, 28, 10, 0), self.day_at(2026, 11, 28, 12, 0)
+        self.assertEqual(a.origin + 2, b.origin)
+        self.assertEqual(art.Canvas(a).rnd("clouds", 5).random(), art.Canvas(b).rnd("clouds", 3).random())
+
+    def test_hour_marks_follow_the_clock(self):
+        rows = art.render(self.day_at(2026, 11, 28, 15, 0))   # starts at 12: bold at 3, 6, 9 ... hours in
+        for i in (3, 6, 9):
+            self.assertEqual(rows[58][i * 26 + 2], art.DARK)
+        self.assertEqual(rows[58][4 * 26 + 1], art.DARK)
+
+    def test_hover_names_other_days(self):
+        places.save({"home": NY, "away": None})
+        self.get(return_value=response("2026-11-27", days=3))
+        t = at(NY, 2026, 11, 28, 22, 10)
+        app.update(NY, t)
+        app.draw(now=t)
+        self.assertIn("Home · 10 PM", self.slice_text(3)[1])
+        self.assertIn("Home · Sun 3 AM", self.slice_text(8)[1])
+
+    def test_clock_changes(self):
+        data = response("2026-11-01", days=2)          # NY falls back at 2 AM on Nov 1
+        d = weather.window(data, at(NY, 2026, 11, 1, 0, 0))
+        self.assertEqual([x["temperature_2m"] for x in d.hours[:4]], [40, 41, 41, 42])   # 1 AM twice
 
 
 class Hover(unittest.TestCase):

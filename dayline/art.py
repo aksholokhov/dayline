@@ -5,15 +5,17 @@
 - Neighbouring cloudy or wet chunks share one cloud layer, whose colour fades between them.
 - Clouds, drops, flakes, bolts and so on are whole shapes. Each goes inside its chunk and clear of
   the numbers, or isn't drawn. Canvas.placed records them for the tests.
-- Random choices use seeds made from the date and the chunk's start hour, so the same forecast
-  always gives the same picture, and a change in one chunk leaves most of the others alone.
+- Random choices use seeds made from the chunk's start hour, so the same forecast always gives the
+  same picture, and a change in one chunk leaves most of the others alone. In a rolling window the
+  hour is counted from 1970, so the art slides left with the hours instead of being redrawn.
+- Times are hours since the picture's first hour. A window can hold two sunsets and a sunrise:
+  everything about the sun goes through Day.lit().
 """
 import math
 import random
 
 from . import layout
 from .layout import H, PER_HOUR, W, overlaps
-from .weather import ALWAYS_DAY, ALWAYS_NIGHT
 
 SCALE = 4
 OUT_W, OUT_H = W * SCALE, H * SCALE
@@ -99,8 +101,10 @@ class Canvas:
         self.taken = [lab.box for lab in self.labels]     # nothing else may cover these
         self.placed = []                                  # (name, box, (first column, end column))
 
-    def rnd(self, *key):
-        return random.Random("|".join(map(str, (self.day.date, *key))))
+    def rnd(self, name, hour=None):
+        if self.day.origin is not None:                   # a window: real hours, not the date
+            return random.Random(f"{name}|{self.day.origin + (hour or 0)}")
+        return random.Random("|".join(map(str, (self.day.date, name) + (() if hour is None else (hour,)))))
 
     def put(self, x, y, c):
         if 0 <= x < W and 0 <= y < H:
@@ -128,9 +132,8 @@ class Canvas:
 
 def darkness(day, t):
     """0 in full daylight, 1 at night."""
-    if day.polar:
-        return 1.0 if day.polar == ALWAYS_NIGHT else 0.0
-    return min(1.0, max(0.0, (day.sunrise + .2 - t) / 1.4, (t - day.sunset + .2) / 1.4))
+    return min((min(1.0, max(0.0, (sr + .2 - t) / 1.4, (t - ss + .2) / 1.4)) for sr, ss in day.lit()),
+               default=1.0)
 
 
 def cover_at(kinds_by_chunk, t, blend=0.9):
@@ -147,14 +150,16 @@ def cover_at(kinds_by_chunk, t, blend=0.9):
 
 
 def sky_keys(day, lean):
-    if day.polar:
-        c = NIGHT if day.polar == ALWAYS_NIGHT else DAY
-        return [(-99, c), (99, c)]
-    sr, ss = day.sunrise, day.sunset
-    k = min(1.0, (ss - sr) / 3.4)          # squeeze the colours into very short days
-    return [(-99, NIGHT), (sr - 1.5 - lean, NIGHT), (sr - .7 - lean, PLUM), (sr - lean * .6, CORAL),
-            (sr + .6 * k, GOLD), (sr + 1.5 * k, DAY), (ss - 1.5 * k, DAY), (ss - .6 * k, GOLD),
-            (ss + lean * .6, CORAL), (ss + .7 + lean, PLUM), (ss + 1.5 + lean, NIGHT), (99, NIGHT)]
+    keys = [(-1e4, NIGHT)]
+    for sr, ss in day.lit():
+        k = min(1.0, (ss - sr) / 3.4)      # squeeze the colours into very short days
+        keys += ([(-1e3, DAY)] if sr < -900 else
+                 [(sr - 1.5 - lean, NIGHT), (sr - .7 - lean, PLUM), (sr - lean * .6, CORAL),
+                  (sr + .6 * k, GOLD), (sr + 1.5 * k, DAY)])
+        keys += ([(1e3, DAY)] if ss > 900 else
+                 [(ss - 1.5 * k, DAY), (ss - .6 * k, GOLD), (ss + lean * .6, CORAL), (ss + .7 + lean, PLUM),
+                  (ss + 1.5 + lean, NIGHT)])
+    return keys + [(1e4, NIGHT)]
 
 
 def paint_sky(c):
@@ -174,18 +179,23 @@ def paint_sky(c):
 
 
 def stars(c):
-    r = c.rnd("stars")
-    for _ in range(70):
-        x, y, tone = r.randrange(W), r.randrange(H - 2), r.choice((CREAM, SAND, GREY, GREY))
+    if c.day.origin is None:
+        r = c.rnd("stars")
+        spots = [(r.randrange(W), r.randrange(H - 2), r.choice((CREAM, SAND, GREY, GREY))) for _ in range(70)]
+    else:                                    # a window: 3 per hour, so they slide with it
+        spots = []
+        for hour in range(24):
+            r, a = c.rnd("stars", hour), hour * PER_HOUR
+            spots += [(int(a + r.random() * PER_HOUR), r.randrange(H - 2), r.choice((CREAM, SAND, GREY, GREY)))
+                      for _ in range(3)]
+    for x, y, tone in spots:
         t = (x + .5) / PER_HOUR
         if darkness(c.day, t) > .85 and cover_at(c.chunks, t) < .12:
             c.put(x, y, tone)
 
 
 def horizon_sun(c):
-    if c.day.polar:
-        return
-    for t in (c.day.sunrise, c.day.sunset):
+    for t in (t for pair in c.day.lit() for t in pair):
         if 0 < t < 24 and cover_at(c.chunks, t) < .5:
             mid = round(t * PER_HOUR)
             for dx in range(-3, 4):
@@ -209,13 +219,13 @@ def spans(c, kinds, lo, hi):
 
 def sun_and_moon(c):
     """One sun in the longest bright stretch and one moon in the longest clear night, if they fit."""
-    d = c.day
-    if d.polar:
-        lit = [(0, 24)] if d.polar == ALWAYS_DAY else []
-        dark = [(0, 24)] if d.polar == ALWAYS_NIGHT else []
-    else:
-        lit = [(d.sunrise + 1.2, d.sunset - 1.2)]
-        dark = [(0, d.sunrise - 1.4), (d.sunset + 1.4, 24)]
+    lit, dark, start = [], [], 0
+    for sr, ss in c.day.lit():
+        lit.append((max(0, sr + 1.2), min(24, ss - 1.2)))
+        dark.append((start, sr - 1.4))
+        start = ss + 1.4
+    dark.append((start, 24))
+    dark = [(max(0, a), min(24, b)) for a, b in dark if b > 0 and a < 24]
     out = []
     for name, arts, windows, kinds in (
             ("sun", (SUN, SMALL_SUN), lit, ("clear", "partly")), ("moon", (MOON,), dark, ("clear",))):
@@ -395,11 +405,12 @@ def rect(rows, x0, y0, x1, y1, colour):
             rows[y][x] = colour
 
 
-def hour_marks(rows, labels):
-    """Drawn in real pixels, because an hour is 26 of them but 6.5 chunky ones."""
+def hour_marks(rows, labels, clock0=0):
+    """Drawn in real pixels, because an hour is 26 of them but 6.5 chunky ones. Bolder at clock
+    hours divisible by 3; clock0 is the clock hour of the first hour."""
     own = {lab.hour: GOLD if lab.high else LOW for lab in labels}
     for hour in range(1, 24):
-        x, big = hour * OUT_W // 24, hour % 3 == 0
+        x, big = hour * OUT_W // 24, (hour + clock0) % 3 == 0
         half, tall = (2, 10) if big else (1, 5)
         rect(rows, x - half - 1, OUT_H - tall - 1, x + half + 1, OUT_H, DARK)
         rect(rows, x - half, OUT_H - tall, x + half, OUT_H, own.get(hour, CREAM if big else SAND))
@@ -415,10 +426,10 @@ def ruler(rows, now, colour=CREAM):
         rect(rows, x - half, y, x + half, y + 1, colour)
 
 
-def blank(now):
+def blank(now, clock0=0):
     """No forecast: plain, with the hour marks and the ruler, so it can't be mistaken for weather."""
     rows = [[INK] * OUT_W for _ in range(OUT_H)]
-    hour_marks(rows, [])
+    hour_marks(rows, [], clock0)
     ruler(rows, now, GREY)
     return rows
 
@@ -437,15 +448,19 @@ def paint(day):
             fog(c, ch)
         elif ch.kind in FALL:
             falling(c, ch)
+    for x in range(W):                       # hours the forecast doesn't cover: blank, like no forecast
+        if int((x + .5) / PER_HOUR) in c.day.missing:
+            for y in range(H):
+                c.put(x, y, INK)
     numbers(c)
     return c
 
 
 def render(day, now=None, ruler_colour=CREAM):
-    """624x60 rows of (r, g, b). `now` is the hour of the day for the ruler, or None for no ruler."""
+    """624x60 rows of (r, g, b). `now` is hours since the picture's start for the ruler, or None."""
     c = paint(day)
     rows = [[px for px in row for _ in range(SCALE)] for row in c.px for _ in range(SCALE)]
-    hour_marks(rows, c.labels)
+    hour_marks(rows, c.labels, day.clock0)
     if now is not None:
         ruler(rows, now, ruler_colour)
         for lab in c.labels:                  # the ruler passes behind the numbers
