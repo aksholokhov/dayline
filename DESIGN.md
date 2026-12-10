@@ -39,7 +39,9 @@ Pango markup, so line breaks are written as `&#10;`.
 hovered, but its CSS can only draw behind a picture, so that hour's slice is hidden and the box behind it shows.
 It used to print the hour, but in a rolling window a slice is a different hour every hour, and CSS can't change
 its image without reloading Waybar. So it's a plain frame (`examples/hours/frame.png`) and the hover text names
-the hour, with the day if it isn't today.
+the hour, with the day if it isn't today. The slice isn't hidden any more: `-gtk-icon-transform` shrinks it by
+1 px on each side so the frame shows around the weather. (An `outline` would be simpler, but GTK 3 draws
+outlines only for keyboard focus.)
 
 ![The hover box](docs/hover.png)
 

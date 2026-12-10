@@ -1,8 +1,9 @@
 /* Add this to ~/.config/waybar/style.css: no gaps between the 24 pieces */
 #image { padding: 0; margin: 0; }
 
-/* Optional: a box on the hour you hover over (its time is in the hover text). Copy the hours folder next to
-   style.css first. CSS can't draw over the picture, only behind it, so that hour's picture is hidden. */
+/* Optional: a frame on the hour you hover over (its time is in the hover text). Copy the hours folder next
+   to style.css first. CSS only draws behind the picture (GTK 3 draws outlines just for keyboard focus), so
+   the frame is the background and that hour's picture shrinks by 1 px on each side to show it. */
 #image:hover { background-image: url("hours/frame.png"); background-size: 13px 30px;
                background-position: center; background-repeat: no-repeat; }
-#image:hover image { opacity: 0; }
+#image:hover image { -gtk-icon-transform: scale(0.846, 0.933); }
