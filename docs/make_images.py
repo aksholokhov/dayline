@@ -2,12 +2,17 @@
 """Make the README's images (needs Pillow; the widget doesn't).
 
   docs/make_images.py           everything with made-up weather
-  docs/make_images.py cities    today's forecasts for six big cities, from Open-Meteo
+  docs/make_images.py cities    the current window for six big cities, from Open-Meteo
+
+Made-up days are windows like the real thing: 24 hours from 3 hours ago, "now" in the fourth hour.
 """
+import datetime as dt
 import html
 import os
 import re
 import sys
+import time
+from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -40,20 +45,26 @@ def temps(lo, hi, at=15):
     return [lo + (hi - lo) * max(0, 1 - abs(h - at) / 11) + (h % 2) * .1 for h in range(24)]
 
 
-def made_up(*parts, t=(48, 66, 15), **kw):
+def made_up(*parts, t=(48, 66, 15), start=None, sun=(), **kw):
+    """start: the clock hour the window starts at (None: a midnight-to-midnight day). sun: (sunrise,
+    sunset) clock times, repeated each day."""
     kinds = [k for k, n in parts for _ in range(n)]
     assert len(kinds) == 24, len(kinds)
+    if start is not None:
+        kw.update(clock0=start, origin=500000 + start,
+                  light=[(a + 24 * d - start, b + 24 * d - start) for a, b in sun for d in (-1, 0, 1)])
     return Day(date="2026-11-28", kinds=kinds, temps=temps(*t), **kw)
 
 
-CLEAR = made_up(("clear", 24), t=(44, 63, 14), sunrise=6.6, sunset=17.6)
-STORMY = made_up(("clear", 4), ("partly", 4), ("cloudy", 2), ("rain", 3), ("storm", 2), ("rain", 2), ("partly", 3),
-                 ("clear", 4), t=(58, 74, 10), sunrise=6.1, sunset=19.4)
-FOGGY = made_up(("clear", 3), ("fog", 7), ("partly", 8), ("clear", 6), t=(46, 61, 15), sunrise=6.9, sunset=17.8)
-SNOWY = made_up(("cloudy", 4), ("freezing", 5), ("snow", 6), ("blizzard", 5), ("cloudy", 4), t=(19, 33, 8),
-                sunrise=7.4, sunset=16.6)
-SUMMER = made_up(("clear", 10), ("partly", 5), ("storm", 1), ("partly", 3), ("clear", 5), t=(71, 102, 15),
-                 sunrise=5.6, sunset=20.6)
+# Windows: clock hour they start at, and "now" (3.x hours in)
+CLEAR = made_up(("clear", 24), t=(44, 63, 8), start=6, sun=[(6.6, 17.6)])
+STORMY = made_up(("cloudy", 1), ("rain", 2), ("storm", 2), ("rain", 2), ("partly", 3), ("clear", 8), ("partly", 4),
+                 ("cloudy", 2), t=(58, 74, 0), start=10, sun=[(6.1, 19.4)])
+FOGGY = made_up(("clear", 1), ("fog", 7), ("partly", 8), ("clear", 8), t=(46, 61, 10), start=5, sun=[(6.9, 17.8)])
+SNOWY = made_up(("cloudy", 2), ("freezing", 4), ("snow", 6), ("blizzard", 6), ("cloudy", 6), t=(19, 33, 22),
+                start=14, sun=[(7.4, 16.6)])
+SUMMER = made_up(("partly", 2), ("storm", 1), ("partly", 2), ("clear", 19), t=(71, 102, 0), start=16,
+                 sun=[(5.6, 20.6)])
 POLAR = made_up(("clear", 8), ("snow", 4), ("clear", 12), t=(-12, 4, 16), polar=weather.ALWAYS_NIGHT)
 
 
@@ -64,7 +75,7 @@ def save(im, name, **kw):
 
 
 def hero():
-    days = [(CLEAR, 9.2), (STORMY, 13.4), (FOGGY, 8.1), (SNOWY, 17.8), (SUMMER, 19.3)]
+    days = [(CLEAR, 3.2), (STORMY, 3.4), (FOGGY, 3.1), (SNOWY, 3.8), (SUMMER, 3.3)]
     gap, pad = 26, 48
     im = Image.new("RGB", (1248 + 2 * pad, 2 * pad + len(days) * 120 + (len(days) - 1) * gap), PAGE)
     for i, (day, now) in enumerate(days):
@@ -72,8 +83,24 @@ def hero():
     save(im, "hero.png", optimize=True)
 
 
+# Two made-up days for the animation, from 3 hours before the first midnight
+SCENE = [k for k, n in (("clear", 7), ("partly", 4), ("cloudy", 2), ("rain", 3), ("storm", 2), ("rain", 2),
+                        ("partly", 3), ("clear", 8), ("partly", 4), ("cloudy", 4), ("drizzle", 2), ("cloudy", 4),
+                        ("clear", 6)) for _ in range(n)]
+SCENE_T = [60 + 12 * max(0, 1 - abs((h - 3) % 24 - 14) / 10) + (h % 2) * .1 for h in range(len(SCENE))]
+
+
+def scene_at(t):
+    """The window when it's t hours past the first midnight."""
+    start = int(t) - 3
+    i = start + 3
+    light = [(a + 24 * d - start, b + 24 * d - start) for a, b in [(6.1, 19.4)] for d in (-1, 0, 1, 2)]
+    return Day(date="2026-11-28", kinds=SCENE[i:i + 24], temps=SCENE_T[i:i + 24], clock0=start % 24,
+               origin=500000 + start, light=light), 3 + t % 1
+
+
 def animation():
-    frames = [strip(STORMY, m / 60, 2) for m in range(0, 24 * 60, 15)]
+    frames = [strip(*scene_at(m / 60), 2) for m in range(0, 24 * 60, 15)]
     palette = frames[0].quantize(128)
     frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     frames[0].save(os.path.join(HERE, "day.gif"), save_all=True, append_images=frames[1:], duration=90, loop=0,
@@ -86,7 +113,7 @@ def anatomy():
     im = Image.new("RGB", (1248 + 2 * pad, 120 + top + 110), PAGE)
     d = ImageDraw.Draw(im)
     c = art.Canvas(STORMY)
-    im.paste(strip(STORMY, 18.2, z), (pad, top))
+    im.paste(strip(STORMY, 3.4, z), (pad, top))
     x = lambda hour: pad + hour * 52
     lab = {x.high: x for x in c.labels}
     mid = lambda l: pad + (l.x + l.width / 2) * 8
@@ -96,14 +123,16 @@ def anatomy():
         d.line([(px, y0 + (reach if above else -reach)), (px, y1)], fill=TEXT, width=2)
         d.text((px + dx, y1 + (-8 if above else 8)), text, font=font(22), fill=TEXT, anchor="ms" if above else "ma")
 
-    note(x(STORMY.sunrise), "sunrise", False)
+    (_, sunset), (sunrise, _) = STORMY.lit()[1], STORMY.lit()[2]
+    note(x(0.3), "3 hours ago", False)
     note(mid(lab[False]), "low", True, 40)
     note(mid(lab[True]), "high", True, 40)
-    note(x(14), "storm", True)
-    note(x(18.2), "now", True)
-    note(x(12), "noon", False)
-    note(x(STORMY.sunset), "sunset", False)
-    note(x(3), "3 AM", False)
+    note(x(4), "storm", True)
+    note(x(3.4), "now", False)
+    note(x(8), "6 PM", True)
+    note(x(sunset), "sunset", False)
+    note(x(14), "midnight", False)
+    note(x(sunrise), "sunrise", False)
     save(im, "anatomy.png", optimize=True)
 
 
@@ -117,26 +146,33 @@ def types():
     d = ImageDraw.Draw(im)
     # Each kind sits whole, from 4 AM to noon, in a clear day; the picture shows 2:30 AM to 1:30 PM
     cells = [(label, made_up(("clear", 4), (kind, 8), ("clear", 12)), 2.5) for kind, label in names]
+    times, art.times = art.times, lambda *a, **k: None     # a catalogue of weather: no times over it
     for i, (label, day, start) in enumerate(cells + [("Polar night", POLAR, 12.5)]):
         day.temps = [None] * 24
         part = strip(day, None, 2).crop((int(start * 52), 0, int(start * 52) + cw, 120))
         px, py = pad + (i % 2) * (cw + pad), pad + (i // 2) * (ch + gap)
         im.paste(part, (px, py))
         d.text((px, py + ch + 8), label, font=font(21), fill=TEXT)
+    art.times = times
     save(im, "weather.png", optimize=True)
 
 
 def hovering():
-    """The box on the hour you point at, with its details (the numbers are made up)."""
-    hour, pad, z = 14, 48, 2
+    """The frame on the hour you point at, with its details (the numbers are made up). Like the CSS in
+    examples/style.css: the frame behind, that hour's picture shrunk by 1 px on each side."""
+    hour, pad, z = 4, 48, 2
     x = dict(weather_code=95, temperature_2m=STORMY.temps[hour], relative_humidity_2m=88, wind_speed_10m=14,
              wind_direction_10m=225, wind_gusts_10m=31, precipitation_probability=90)
-    lines = [html.unescape(re.sub("<.*?>", "", line)) for line in hover.text("Home", hour, x).split(hover.BREAK)]
+    clock = (STORMY.clock0 + hour) % 24
+    lines = [html.unescape(re.sub("<.*?>", "", line)) for line in hover.text("Home", clock, x).split(hover.BREAK)]
     im = Image.new("RGB", (1248 + 2 * pad, 2 * pad + 120 + 24 + 34 * len(lines) + 28), PAGE)
     d = ImageDraw.Draw(im)
-    im.paste(strip(STORMY, 13.4, z), (pad, pad))
-    box = Image.open(os.path.join(os.path.dirname(HERE), "examples", "hours", f"{hour:02d}.png"))
+    picture = strip(STORMY, 3.4, z)
+    im.paste(picture, (pad, pad))
+    box = Image.open(os.path.join(os.path.dirname(HERE), "examples", "hours", "frame.png")).convert("RGB")
     im.paste(box.resize((box.width * z, box.height * z), Image.NEAREST), (pad + hour * 52, pad))
+    hovered = picture.crop((hour * 52, 0, hour * 52 + 52, 120)).resize((44, 112), Image.NEAREST)
+    im.paste(hovered, (pad + hour * 52 + 4, pad + 4))
     w = int(max(d.textlength(line, font=font(24)) for line in lines)) + 40
     left, top = pad + hour * 52 + 26 - w // 2, pad + 120 + 24
     d.rectangle((left, top, left + w, top + 34 * len(lines) + 24), fill=PANEL, outline="#d8a657", width=2)
@@ -186,7 +222,7 @@ def bars():
             x -= arrow
             d.rectangle((x, 0, x + arrow, 60), fill=t[left])
             d.polygon([(x + arrow, 0), (x, 30), (x + arrow, 60)], fill=t[key])
-        im.paste(strip(STORMY, 13.4), (1440 - 312, 0))
+        im.paste(strip(STORMY, 3.4), (1440 - 312, 0))
         d.text((1440 - 312 - 60, 30), "Sat 28 Nov", font=f, fill=t["fg"], anchor="rm")
         d.text((1440 + 312 + 60, 30), "13:24", font=f, fill=t["fg"], anchor="lm")
         save(im, f"bar-{mode}.png", optimize=True)
@@ -198,11 +234,15 @@ def cities():
     side, pad, gap = 250, 44, 24
     im = Image.new("RGB", (1248 + side + 2 * pad, 2 * pad + len(places) * 120 + (len(places) - 1) * gap), PAGE)
     d = ImageDraw.Draw(im)
+    now = time.time()
     for i, (name, lat, lon) in enumerate(places):
-        day, y = weather.fetch(lat, lon), pad + i * (120 + gap)
+        data, y = weather.fetch_raw(lat, lon), pad + i * (120 + gap)
+        here = dt.datetime.fromtimestamp(now, ZoneInfo(data["timezone"]))
+        start = here.replace(minute=0, second=0, microsecond=0).timestamp() - 3 * 3600
+        day = weather.window(data, start)
         d.text((pad, y + 46), name, font=font(30), fill=TEXT, anchor="lm")
-        d.text((pad, y + 82), day.date, font=font(20), fill=DIM, anchor="lm")
-        im.paste(strip(day, None, 2), (pad + side, y))
+        d.text((pad, y + 82), here.strftime("%a %-I:%M %p"), font=font(20), fill=DIM, anchor="lm")
+        im.paste(strip(day, 3 + here.minute / 60, 2), (pad + side, y))
     save(im, "cities.png", optimize=True)
 
 

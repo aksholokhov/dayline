@@ -3,7 +3,7 @@
 <p align="center"><b>Today's weather as a tiny pixel-art landscape for <a href="https://github.com/Alexays/Waybar">Waybar</a>.</b><br>
 The last 3 hours and the next 20, with right now always in the same place.</p>
 
-<p align="center"><img src="docs/day.gif" alt="A stormy day: the marker moves from night, through sunrise, rain and lightning, to sunset and night" width="100%"></p>
+<p align="center"><img src="docs/day.gif" alt="A day scrolling past a fixed marker: rain and lightning, sunset, night, then the next morning" width="100%"></p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/bar-light.png">
@@ -13,10 +13,10 @@ The last 3 hours and the next 20, with right now always in the same place.</p>
 Each picture is drawn from the forecast. Night turns into sunrise, clouds roll in, rain turns into a storm and back
 again, and **no cloud is ever cut in half**.
 
-![Five days: clear, stormy, foggy, snowy, and hot with a one-hour storm](docs/hero.png)
+![Five windows: clear, stormy, foggy, snowy, and hot with a one-hour storm](docs/hero.png)
 
 ## What you can see
-![Labels pointing to the high, low, storm, current time, sunrise, noon, sunset and 3 AM](docs/anatomy.png)
+![Labels pointing to 3 hours ago, the high, the storm, now, 6 PM, sunset, midnight, the low and sunrise](docs/anatomy.png)
 
 - **The next day at a glance:** every sunrise and sunset in it, the moon, and 11 kinds of weather. Even a one-hour storm gets its
   own lightning bolt.
@@ -30,12 +30,12 @@ again, and **no cloud is ever cut in half**.
   for the terminal, for the same place.
 - **Just Python:** no API key and no other Python packages.
 
-![A box marked 2 PM over the storm, with that hour's details below](docs/hover.png)
+![A gold frame around the 2 PM storm, with that hour's details below](docs/hover.png)
 
 ![Every kind of weather](docs/weather.png)
 
 ### Real forecasts
-One day's forecasts from Open-Meteo. The sun doesn't rise in Tromsø at that time of year, so it's night all day.
+The current window in six cities, from Open-Meteo. The sun barely rises in Tromsø at that time of year.
 
 ![Forecasts for New York, London, Singapore, Reykjavík, Tromsø and Sydney](docs/cities.png)
 
