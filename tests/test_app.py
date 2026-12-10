@@ -243,8 +243,14 @@ class Window(Base):
                 plain = art.render(d, now)
             rows = art.render(d, now)
             changed = {x for y in range(60) for x in range(624) if rows[y][x] != plain[y][x]}
-            self.assertTrue(all(y < 14 for y in range(60) for x in range(624) if rows[y][x] != plain[y][x]))
-            return sorted({round(x / 26) for x in changed})
+            self.assertTrue(all(y < 26 for y in range(60) for x in range(624) if rows[y][x] != plain[y][x]))
+            groups = []                                       # one run of columns per label
+            for x in sorted(changed):
+                if groups and x - groups[-1][-1] <= 10:
+                    groups[-1].append(x)
+                else:
+                    groups.append([x])
+            return [round((g[0] + g[-1]) / 2 / 26) for g in groups]
         self.assertEqual(labelled(), [6, 12, 18])             # 6p, 12a, 6a, along the top
         self.assertEqual(labelled(6.1), [12, 18])             # not under the ruler's pointer
 

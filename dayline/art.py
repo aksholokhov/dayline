@@ -58,7 +58,7 @@ DIGITS = {
 }
 # The 6-hourly times along the top ("6a", "12p"): letters for them, beside DIGITS
 SMALL = {"a": ("...", ".##", "#.#", "#.#", ".##"), "p": ("##.", "#.#", "##.", "#..", "#..")}
-TIME_DOT = 2                     # real pixels per dot: half the size of the temperatures'
+TIME_DOT = 4                     # real pixels per dot: the temperatures' size, told apart by colour
 MOON = (".###..", "##....", "##....", "##....", "###..#", ".####.")
 SUN = ("....g....", ".g.....g.", "...ggg...", "..gcccg..", "g.gcccg.g", "..gcccg..", "...ggg...",
        ".g.....g.", "....g....")
@@ -423,19 +423,22 @@ def time_text(hour):
     return f"{hour % 12 or 12}{'a' if hour < 12 else 'p'}"
 
 
-def times(rows, clock0=0, now=None):
-    """Small times at 12 AM, 6 AM, 12 PM and 6 PM along the top, centred on their hour marks. In real
-    pixels, half the size of the temperatures and in sand, so they don't read as one. Left out where
-    the ruler's pointer is."""
+def times(rows, clock0=0, now=None, labels=()):
+    """Times at 12 AM, 6 AM, 12 PM and 6 PM along the top, centred on their hour marks, in sand so
+    they don't read as temperatures. Left out where the ruler's pointer or a temperature is."""
     ruler_x = None if now is None else round(now / 24 * OUT_W)
+    numbers = [tuple(v * SCALE for v in lab.box) for lab in labels]
     for hour in range(1, 24):
         clock = (hour + clock0) % 24
         if clock % 6:
             continue
         text = time_text(clock)
         width = (4 * len(text) - 1) * TIME_DOT
-        x0, y0 = hour * OUT_W // 24 - width // 2, TIME_DOT
+        x0, y0 = hour * OUT_W // 24 - width // 2, 1
         if ruler_x is not None and x0 - 10 < ruler_x < x0 + width + 10:
+            continue
+        box = (x0 - TIME_DOT, 0, x0 + width + TIME_DOT, y0 + 6 * TIME_DOT)
+        if any(overlaps(box, b) for b in numbers):
             continue
         dots = [(x0 + (4 * i + dx) * TIME_DOT, y0 + dy * TIME_DOT)
                 for i, ch in enumerate(text) for dy, row in enumerate(DIGITS.get(ch) or SMALL[ch])
@@ -492,7 +495,7 @@ def render(day, now=None, ruler_colour=CREAM):
     c = paint(day)
     rows = [[px for px in row for _ in range(SCALE)] for row in c.px for _ in range(SCALE)]
     hour_marks(rows, c.labels, day.clock0)
-    times(rows, day.clock0, now)
+    times(rows, day.clock0, now, c.labels)
     if now is not None:
         ruler(rows, now, ruler_colour)
         for lab in c.labels:                  # the ruler passes behind the numbers
