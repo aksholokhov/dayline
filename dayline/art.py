@@ -58,7 +58,7 @@ DIGITS = {
 }
 # The 6-hourly times along the top ("6a", "12p"): letters for them, beside DIGITS
 SMALL = {"a": ("...", ".##", "#.#", "#.#", ".##"), "p": ("##.", "#.#", "##.", "#..", "#..")}
-TIME_DOT = 4                     # real pixels per dot: the temperatures' size, told apart by colour
+TIME_DOT = 3                     # real pixels per dot: 3/4 of the temperatures', told apart by colour too
 MOON = (".###..", "##....", "##....", "##....", "###..#", ".####.")
 SUN = ("....g....", ".g.....g.", "...ggg...", "..gcccg..", "g.gcccg.g", "..gcccg..", "...ggg...",
        ".g.....g.", "....g....")

@@ -181,7 +181,7 @@ class Draw(Base):
         self.assertIn("Paris, Île-de-France Region, FR · 2 AM", self.slice_text(3)[1])
         # 11 PM on the 28th isn't in this forecast: blank, and the hover text says so
         self.assertIn("Sat 11 PM</b>&#10;No data for this hour", self.slice_text(0)[1])
-        self.assertEqual(self.pixels(0)[16][13], art.INK)
+        self.assertEqual(self.pixels(0)[55][13], art.INK)
 
     def test_old_forecast_warns_and_turns_the_ruler_red(self):
         places.save({"home": NY, "away": None})

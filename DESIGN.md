@@ -19,7 +19,7 @@
 - **Numbers first:** the high (gold) and low (pale blue) get their places before the clouds, rain, sun and moon.
   If a number would hide a short storm, it moves as little as possible, but **its coloured hour mark stays put**.
   If the low would overlap the high, only the high is drawn. The current-time marker passes behind the numbers.
-- **Times:** sand-coloured "12a", "6a", "12p" and "6p" along the top, the temperatures' size but a different
+- **Times:** sand-coloured "12a", "6a", "12p" and "6p" along the top, 3/4 of the temperatures' size and a different
   colour. One is left out under the current-time marker's pointer or where a temperature would overlap it.
 - **Hour marks:** bolder every 3 hours. They and the marker use real pixels (26 per hour), because an hour is
   6.5 big pixels.
