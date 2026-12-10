@@ -56,6 +56,9 @@ DIGITS = {
     "8": ("###", "#.#", "###", "#.#", "###"), "9": ("###", "#.#", "###", "..#", "###"),
     "-": ("...", "...", "###", "...", "..."),
 }
+# The 6-hourly times along the top ("6a", "12p"): letters for them, beside DIGITS
+SMALL = {"a": ("...", ".##", "#.#", "#.#", ".##"), "p": ("##.", "#.#", "##.", "#..", "#..")}
+TIME_DOT = 2                     # real pixels per dot: half the size of the temperatures'
 MOON = (".###..", "##....", "##....", "##....", "###..#", ".####.")
 SUN = ("....g....", ".g.....g.", "...ggg...", "..gcccg..", "g.gcccg.g", "..gcccg..", "...ggg...",
        ".g.....g.", "....g....")
@@ -416,6 +419,33 @@ def hour_marks(rows, labels, clock0=0):
         rect(rows, x - half, OUT_H - tall, x + half, OUT_H, own.get(hour, CREAM if big else SAND))
 
 
+def time_text(hour):
+    return f"{hour % 12 or 12}{'a' if hour < 12 else 'p'}"
+
+
+def times(rows, clock0=0, now=None):
+    """Small times at 12 AM, 6 AM, 12 PM and 6 PM along the top, centred on their hour marks. In real
+    pixels, half the size of the temperatures and in sand, so they don't read as one. Left out where
+    the ruler's pointer is."""
+    ruler_x = None if now is None else round(now / 24 * OUT_W)
+    for hour in range(1, 24):
+        clock = (hour + clock0) % 24
+        if clock % 6:
+            continue
+        text = time_text(clock)
+        width = (4 * len(text) - 1) * TIME_DOT
+        x0, y0 = hour * OUT_W // 24 - width // 2, TIME_DOT
+        if ruler_x is not None and x0 - 10 < ruler_x < x0 + width + 10:
+            continue
+        dots = [(x0 + (4 * i + dx) * TIME_DOT, y0 + dy * TIME_DOT)
+                for i, ch in enumerate(text) for dy, row in enumerate(DIGITS.get(ch) or SMALL[ch])
+                for dx, on in enumerate(row) if on == "#"]
+        for x, y in dots:
+            rect(rows, x - TIME_DOT, y - TIME_DOT, x + 2 * TIME_DOT, y + 2 * TIME_DOT, DARK)
+        for x, y in dots:
+            rect(rows, x, y, x + TIME_DOT, y + TIME_DOT, SAND)
+
+
 def ruler(rows, now, colour=CREAM):
     """The current time: a line with a pointer on top. Kept whole at both ends of the day."""
     x = max(1, min(OUT_W - 1, round(now / 24 * OUT_W)))
@@ -430,6 +460,7 @@ def blank(now, clock0=0):
     """No forecast: plain, with the hour marks and the ruler, so it can't be mistaken for weather."""
     rows = [[INK] * OUT_W for _ in range(OUT_H)]
     hour_marks(rows, [], clock0)
+    times(rows, clock0, now)
     ruler(rows, now, GREY)
     return rows
 
@@ -461,6 +492,7 @@ def render(day, now=None, ruler_colour=CREAM):
     c = paint(day)
     rows = [[px for px in row for _ in range(SCALE)] for row in c.px for _ in range(SCALE)]
     hour_marks(rows, c.labels, day.clock0)
+    times(rows, day.clock0, now)
     if now is not None:
         ruler(rows, now, ruler_colour)
         for lab in c.labels:                  # the ruler passes behind the numbers

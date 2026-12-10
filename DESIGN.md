@@ -19,6 +19,8 @@
 - **Numbers first:** the high (gold) and low (pale blue) get their places before the clouds, rain, sun and moon.
   If a number would hide a short storm, it moves as little as possible, but **its coloured hour mark stays put**.
   If the low would overlap the high, only the high is drawn. The current-time marker passes behind the numbers.
+- **Times:** small sand-coloured "12a", "6a", "12p" and "6p" along the top, at half the temperatures' size so
+  they don't read as one, and left out under the current-time marker's pointer.
 - **Hour marks:** bolder every 3 hours. They and the marker use real pixels (26 per hour), because an hour is
   6.5 big pixels.
 - **Same forecast, same picture:** random choices use seeds made from the stretch's start hour, counted from 1970,

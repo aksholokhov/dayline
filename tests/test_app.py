@@ -181,7 +181,7 @@ class Draw(Base):
         self.assertIn("Paris, Île-de-France Region, FR · 2 AM", self.slice_text(3)[1])
         # 11 PM on the 28th isn't in this forecast: blank, and the hover text says so
         self.assertIn("Sat 11 PM</b>&#10;No data for this hour", self.slice_text(0)[1])
-        self.assertEqual(self.pixels(0)[4][13], art.INK)
+        self.assertEqual(self.pixels(0)[16][13], art.INK)
 
     def test_old_forecast_warns_and_turns_the_ruler_red(self):
         places.save({"home": NY, "away": None})
@@ -234,6 +234,19 @@ class Window(Base):
         for i in (3, 6, 9):
             self.assertEqual(rows[58][i * 26 + 2], art.DARK)
         self.assertEqual(rows[58][4 * 26 + 1], art.DARK)
+
+    def test_small_times_every_6_hours(self):
+        d = self.day_at(2026, 11, 28, 15, 0)                  # starts at 12 PM
+        self.assertEqual([art.time_text(h) for h in (0, 6, 12, 18)], ["12a", "6a", "12p", "6p"])
+        def labelled(now=None):                               # hours whose columns the times change
+            with mock.patch("dayline.art.times"):
+                plain = art.render(d, now)
+            rows = art.render(d, now)
+            changed = {x for y in range(60) for x in range(624) if rows[y][x] != plain[y][x]}
+            self.assertTrue(all(y < 14 for y in range(60) for x in range(624) if rows[y][x] != plain[y][x]))
+            return sorted({round(x / 26) for x in changed})
+        self.assertEqual(labelled(), [6, 12, 18])             # 6p, 12a, 6a, along the top
+        self.assertEqual(labelled(6.1), [12, 18])             # not under the ruler's pointer
 
     def test_hover_names_other_days(self):
         places.save({"home": NY, "away": None})
