@@ -59,7 +59,8 @@ class Base(unittest.TestCase):
         return p.start()
 
     def slice_text(self, hour):
-        with open(os.path.join(app.runtime(), f"{hour:02d}.txt")) as f:
+        name = hour if isinstance(hour, str) else f"{hour:02d}"
+        with open(os.path.join(app.runtime(), f"{name}.txt")) as f:
             return f.read().split("\n")
 
     def call(self, *args, typed=None):
@@ -267,6 +268,77 @@ class Window(Base):
         data = response("2026-11-01", days=2)          # NY falls back at 2 AM on Nov 1
         d = weather.window(data, at(NY, 2026, 11, 1, 0, 0))
         self.assertEqual([x["temperature_2m"] for x in d.hours[:4]], [40, 41, 41, 42])   # 1 AM twice
+
+
+class Arrows(Base):
+    """The arrows step the picture a day at a time, through the forecast, then it comes back."""
+
+    def setUp(self):
+        super().setUp()
+        places.save({"home": NY, "away": None})
+        self.get(return_value=response("2026-11-26", days=6))      # the 26th to the 1st
+        self.t = at(NY, 2026, 11, 28, 14, 30)
+        app.update(NY, self.t)
+
+    def png(self, name):
+        with open(os.path.join(app.runtime(), name), "rb") as f:
+            data = f.read()
+        w, h, depth, colour = struct.unpack(">IIBB", data[16:26])
+        i = data.index(b"IDAT")
+        raw = zlib.decompress(data[i + 4:i + 4 + struct.unpack(">I", data[i - 4:i])[0]])
+        n = 4 if colour == 6 else 3
+        rows = [raw[y * (w * n + 1) + 1:(y + 1) * (w * n + 1)] for y in range(h)]
+        return [[tuple(r[x * n:x * n + n]) for x in range(w)] for r in rows]
+
+    def test_steps_a_day_and_stops_at_the_ends(self):
+        self.assertEqual([app.shift(+1, self.t) for _ in range(3)], [1, 2, 2])      # the 1st is the last day
+        self.assertIn("Tue 1 AM", self.slice_text(14)[1])                        # 2 days on, exactly
+        self.assertEqual([app.shift(-1, self.t) for _ in range(5)], [1, 0, -1, -2, -2])
+        self.assertEqual(app.shift(0, self.t), 0)
+        self.assertFalse(os.path.exists(app.offset_path()))
+
+    def test_back_to_today_after_a_while(self):
+        app.shift(+1, self.t)
+        self.assertEqual(app.offset(self.t + app.BACK_AFTER - 1), 1)
+        self.assertEqual(app.offset(self.t + app.BACK_AFTER), 0)
+        app.draw(now=self.t + app.BACK_AFTER)
+        self.assertNotIn("Sun", self.slice_text(3)[1])                           # today again
+
+    def test_no_ruler_on_another_day(self):
+        day = app.current(NY, self.t, 1)[0]
+        app.shift(+1, self.t)
+        joined = [[px for i in range(24) for px in self.png(f"{i:02d}.png")[y]] for y in range(60)]
+        self.assertEqual(joined, art.render(day, None))
+
+    def test_arrows_continue_the_sky(self):
+        app.draw(now=self.t)
+        for side, hour, x0 in (("prev", -1, 0), ("next", 24, 624 - 26)):
+            px = self.png(f"{side}.png")
+            self.assertEqual((len(px), len(px[0])), (60, 26))
+            near = app.neighbour(NY, self.t, 0, side)
+            sky = art.paint(near, with_numbers=False).px
+            self.assertEqual(px[30][13][:3], sky[30 // 4][(x0 + 13) // 4])      # the middle: inside
+            self.assertEqual(px[0][13 if side == "prev" else 12][3], 0)          # a corner: see-through
+            self.assertEqual(px[30][13][3], 255)
+        self.assertIn("Back 24 h: Friday 27 Nov", self.slice_text("prev")[1])
+        app.shift(-1, self.t)
+        self.assertIn("Ahead 24 h: today", self.slice_text("next")[1])
+        app.shift(-1, self.t)
+        self.assertIn("No forecast further back", self.slice_text("prev")[1])
+
+    def test_weekday_after_midnight(self):
+        day = weather.window(response("2026-11-27", days=3), app.window_start(NY, at(NY, 2026, 11, 28, 15, 0)))
+        with mock.patch("dayline.art.weekdays"):
+            plain = art.render(day)
+        rows = art.render(day)
+        changed = {(x, y) for y in range(60) for x in range(624) if rows[y][x] != plain[y][x]}
+        xs, ys = {x for x, _ in changed}, {y for _, y in changed}
+        self.assertTrue(12 * 26 < min(xs) and max(xs) < 14 * 26 and 15 <= min(ys) and max(ys) < 45)
+        self.assertIn(art.CREAM, {rows[y][x] for x, y in changed})
+
+    def test_cli(self):
+        self.assertEqual(self.call("shift", "+1")[0], 0)
+        self.assertEqual(self.call("shift", "2")[0], 2)
 
 
 class Hover(unittest.TestCase):

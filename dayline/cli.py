@@ -6,9 +6,10 @@
   dayline place home          switch back
   dayline update              get the latest forecast (at most once a minute) and redraw
   dayline open                open linecast for the current place
+  dayline shift -1|+1|0       move the picture a day back or ahead (the bar's arrows), or to today
   dayline run                 update and redraw in the background (for a service)
 
-update, run, home and place take --signal N: tell Waybar to reload afterwards (RTMIN+N).
+update, run, shift, home and place take --signal N: tell Waybar to reload afterwards (RTMIN+N).
 """
 import sys
 
@@ -86,6 +87,8 @@ def main(argv=None):
             sys.exit(error)
     elif args == ["run"]:
         app.run(signal)
+    elif len(args) == 2 and args[0] == "shift" and args[1] in ("-1", "+1", "1", "0"):
+        app.shift(int(args[1]), signal=signal)
     elif args == ["open"]:
         app.open_weather()
     else:

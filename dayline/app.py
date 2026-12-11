@@ -17,6 +17,8 @@ STALE = 60 * 60                  # warn when it's older than this
 OLD_RULER = art.rgb("#ea6962")   # the ruler turns red then
 SLICES, SLICE_W = 24, art.OUT_W // 24
 PAST = 3                         # hours of the past on the left; "now" is always the fourth slice
+DAY = 24 * 3600                  # the arrows step exactly this far
+BACK_AFTER = 120                 # seconds after the last step, the picture returns to today
 
 
 def runtime():
@@ -83,25 +85,82 @@ def update(place, now=None, asked=False):
     return error
 
 
-def window_start(place, now):
-    """The start of the picture: the start of the current hour, PAST hours ago (seconds since 1970).
-    From the local clock, so places half an hour off UTC start on their own hours."""
+def window_start(place, now, days=0):
+    """The start of the picture: the start of the current hour, PAST hours ago (seconds since 1970),
+    moved `days` whole days. From the local clock, so places half an hour off UTC start on their
+    own hours."""
     here = local_now(place, now)
-    return here.replace(minute=0, second=0, microsecond=0).timestamp() - PAST * 3600
+    return here.replace(minute=0, second=0, microsecond=0).timestamp() - PAST * 3600 + days * DAY
 
 
-def current(place, now):
+def offset_path():
+    return os.path.join(runtime(), "offset")
+
+
+def offset(now):
+    """Days the picture is moved by the arrows: 0 unless one was clicked in the last BACK_AFTER
+    seconds, so a glance at the bar later never shows another day by mistake."""
+    try:
+        with open(offset_path()) as f:
+            days, at = json.load(f)
+        if 0 <= now - at < BACK_AFTER and isinstance(days, int):
+            return days
+    except (OSError, ValueError, TypeError):
+        pass
+    return 0
+
+
+def reachable(place, now, days):
+    """Can the picture show `days` days away, with an arrow's hour on both sides?"""
+    data = read_cache(place)["data"]
+    try:
+        return bool(data) and weather.covers(data, window_start(place, now, days) - 3600, 26)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def current(place, now, days=0):
     """(Day or None, age of the forecast in minutes if it's old, else None): the 24 hours from
-    PAST hours ago."""
+    PAST hours ago, moved `days` days."""
     cache = read_cache(place)
     if not cache["data"]:
         return None, None
     try:
-        day = weather.window(cache["data"], window_start(place, now))
+        day = weather.window(cache["data"], window_start(place, now, days), 3 if days == 0 else None)
     except (ValueError, KeyError, IndexError, TypeError):
         return None, None
     old = max(0, now - cache["fetched"])
     return day, int(old // 60) if old > STALE else None
+
+
+def neighbour(place, now, days, side):
+    """The window one hour before or after the picture, for an arrow; None past the forecast."""
+    data = read_cache(place)["data"]
+    start = window_start(place, now, days) + (-3600 if side == "prev" else 3600)
+    try:
+        if data and weather.covers(data, start + (0 if side == "prev" else 23 * 3600), 1):
+            return weather.window(data, start, None)
+    except (ValueError, KeyError, IndexError, TypeError):
+        pass
+    return None
+
+
+def shift(step, now=None, signal=0):
+    """Move the picture a day back (-1) or ahead (+1), as far as the forecast goes, or back to
+    today (0). Each step restarts the BACK_AFTER countdown."""
+    now = time.time() if now is None else now
+    with lock():
+        place = places.current()
+        days = 0 if step == 0 or not place else offset(now) + step
+        if days and not reachable(place, now, days):
+            days = offset(now)                      # the end of the forecast: stay
+        if days:
+            places.write(offset_path(), json.dumps([days, now]) + "\n")
+        elif os.path.exists(offset_path()):
+            os.unlink(offset_path())
+        draw(place, now)
+    signal_bar(signal)
+    return days
 
 
 def draw(place=None, now=None):
@@ -110,19 +169,23 @@ def draw(place=None, now=None):
     now = time.time() if now is None else now
     place = place or places.current()
     out = places.private_dir(runtime())
+    days = offset(now) if place else 0
     if place:
         here = local_now(place, now)
         name = places.label(place)
-        day, stale = current(place, now)
+        day, stale = current(place, now, days)
+        if days and not day:                         # the forecast moved on under the arrows: today
+            days = 0
+            day, stale = current(place, now)
     else:
         here = dt.datetime.fromtimestamp(now).astimezone()
         name, day, stale = "Set a place: dayline home ZIP COUNTRY", None, None
-    at = PAST + here.minute / 60                       # the ruler: always in the fourth slice
+    at = PAST + here.minute / 60 if days == 0 else None    # the ruler: always in the fourth slice
     clock0 = (here.hour - PAST) % 24
     if day:
         rows = art.render(day, at, OLD_RULER if stale is not None else art.CREAM)
     else:
-        rows = art.blank(at, clock0)
+        rows = art.blank(PAST + here.minute / 60, clock0)
     files = {}
     for i in range(SLICES):
         path = os.path.join(out, f"{i:02d}.png")
@@ -134,6 +197,11 @@ def draw(place=None, now=None):
         else:
             tip = hover.missing(name)
         files[path[:-3] + "txt"] = f"{path}\n{tip}\n"
+    for side in ("prev", "next"):
+        path = os.path.join(out, f"{side}.png")
+        near = neighbour(place, now, days, side) if place else None
+        files[path] = png.encode(art.arrow(near, side) if near else art.blank_arrow(side))
+        files[path[:-3] + "txt"] = f"{path}\n{arrow_text(place, now, days, side)}\n"
     for path, data in files.items():
         places.write(path, data)
     tz = os.path.join(out, "timezone")
@@ -141,6 +209,17 @@ def draw(place=None, now=None):
         places.write(tz, place["timezone"] + "\n")
     elif os.path.exists(tz):
         os.unlink(tz)
+
+
+def arrow_text(place, now, days, side):
+    """Hover text for an arrow: which day a click shows, or why it can't."""
+    step = -1 if side == "prev" else 1
+    if not place or not reachable(place, now, days + step):
+        return "No forecast further " + ("back" if step < 0 else "ahead")
+    then = local_now(place, now + (days + step) * DAY)
+    which = "today" if days + step == 0 else then.strftime("%A %-d %b")
+    back = "&#10;Right-click: today" if days and days + step else ""
+    return f"{'Back' if step < 0 else 'Ahead'} 24 h: {which}{back}"
 
 
 def signal_bar(number):

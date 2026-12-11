@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 URL = "https://api.open-meteo.com/v1/forecast"
+PAST_DAYS, FORECAST_DAYS = 2, 8    # the arrows step through these, a day at a time
 HOURLY = ("temperature_2m", "relative_humidity_2m", "weather_code", "cloud_cover", "is_day",
           "precipitation_probability", "precipitation", "wind_speed_10m", "wind_gusts_10m",
           "wind_direction_10m")
@@ -97,10 +98,18 @@ def parse(data, date=None):
     return day
 
 
-def window(data, start):
+def covers(data, start, hours):
+    """True if the forecast has every one of `hours` real hours from `start` (seconds since 1970)."""
+    tz = ZoneInfo(data.get("timezone") or "UTC")
+    have = {stamp[:13] for stamp in data["hourly"]["time"]}
+    return all(dt.datetime.fromtimestamp(start + 3600 * i, tz).strftime("%Y-%m-%dT%H") in have
+               for i in range(hours))
+
+
+def window(data, start, need=3):
     """24 hours from `start` (seconds since 1970, on an hour) -> Day. Counts real hours, so on a
     clock change an hour is repeated or skipped. Hours the forecast doesn't cover are listed in
-    Day.missing and drawn blank; the fourth hour (now) must be covered."""
+    Day.missing and drawn blank; hour `need` (by default the fourth: now) must be covered."""
     h, daily = data["hourly"], data["daily"]
     tz = ZoneInfo(data.get("timezone") or "UTC")
     by_stamp = {}
@@ -114,7 +123,7 @@ def window(data, start):
         dates.append(local.date().isoformat())
         if x is None:
             missing.append(i)
-    if 3 in missing:
+    if need is not None and need in missing:
         raise ValueError("the forecast doesn't cover now")
     known = [x for x in hours if x]
     kinds = []
@@ -155,7 +164,8 @@ def url_for(lat, lon):
     return URL + "?" + urllib.parse.urlencode({
         "latitude": f"{lat:.2f}", "longitude": f"{lon:.2f}", "hourly": ",".join(HOURLY),
         "daily": "sunrise,sunset", "temperature_unit": "fahrenheit", "wind_speed_unit": "mph",
-        "precipitation_unit": "inch", "timezone": "auto", "past_days": 1, "forecast_days": 2}, safe=",")
+        "precipitation_unit": "inch", "timezone": "auto", "past_days": PAST_DAYS, "forecast_days": FORECAST_DAYS},
+        safe=",")
 
 
 def get_json(url, timeout=15):
@@ -165,8 +175,8 @@ def get_json(url, timeout=15):
 
 
 def fetch_raw(lat, lon):
-    """Yesterday, today and tomorrow: the window reaches 3 hours back and 20 ahead, and there's
-    still a picture for most of a day offline."""
+    """Two days back and a week ahead: the window reaches 3 hours back and 20 ahead, the arrows
+    step it a day at a time through the rest, and there's still a picture for days offline."""
     data = get_json(url_for(lat, lon))
     parse(data)                    # don't let a broken response replace a good forecast
     return data

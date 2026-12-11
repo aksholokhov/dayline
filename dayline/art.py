@@ -11,6 +11,7 @@
 - Times are hours since the picture's first hour. A window can hold two sunsets and a sunrise:
   everything about the sun goes through Day.lit().
 """
+import datetime as dt
 import math
 import random
 
@@ -59,6 +60,14 @@ DIGITS = {
 # The 6-hourly times along the top ("6a", "12p"): letters for them, beside DIGITS
 SMALL = {"a": ("...", ".##", "#.#", "#.#", ".##"), "p": ("##.", "#.#", "##.", "#..", "#..")}
 TIME_DOT = 3                     # real pixels per dot: 3/4 of the temperatures', told apart by colour too
+# The weekday after each 12 AM ("Fri"), in the same dots: the letters the seven names need
+WEEK = {"M": ("#.#", "###", "###", "#.#", "#.#"), "T": ("###", ".#.", ".#.", ".#.", ".#."),
+        "W": ("#.#", "#.#", "###", "###", "#.#"), "F": ("###", "#..", "##.", "#..", "#.."),
+        "S": (".##", "#..", ".#.", "..#", "##."), "o": ("...", ".#.", "#.#", "#.#", ".#."),
+        "n": ("...", "##.", "#.#", "#.#", "#.#"), "u": ("...", "#.#", "#.#", "#.#", ".##"),
+        "e": ("...", ".#.", "###", "#..", ".##"), "d": ("..#", ".##", "#.#", "#.#", ".##"),
+        "h": ("#..", "##.", "#.#", "#.#", "#.#"), "r": ("...", "#.#", "##.", "#..", "#.."),
+        "i": (".#.", "...", ".#.", ".#.", ".#."), "a": SMALL["a"], "t": (".#.", "###", ".#.", ".#.", "..#")}
 MOON = (".###..", "##....", "##....", "##....", "###..#", ".####.")
 SUN = ("....g....", ".g.....g.", "...ggg...", "..gcccg..", "g.gcccg.g", "..gcccg..", "...ggg...",
        ".g.....g.", "....g....")
@@ -96,11 +105,11 @@ def bayer(x, y):
 
 
 class Canvas:
-    def __init__(self, day):
+    def __init__(self, day, with_numbers=True):
         self.day = day
         self.px = [[NIGHT] * W for _ in range(H)]
         self.chunks = layout.chunks(day.kinds)
-        self.labels = layout.labels(day.temps, self.chunks)
+        self.labels = layout.labels(day.temps, self.chunks) if with_numbers else []
         self.taken = [lab.box for lab in self.labels]     # nothing else may cover these
         self.placed = []                                  # (name, box, (first column, end column))
 
@@ -449,6 +458,33 @@ def times(rows, clock0=0, now=None, labels=()):
             rect(rows, x, y, x + TIME_DOT, y + TIME_DOT, SAND)
 
 
+def weekdays(rows, day, now=None, labels=()):
+    """The day's name ("Fri") just after each 12 AM, white and halfway up: it's dark then, and
+    rarely the coldest or warmest hour. Left out where the ruler or a temperature is."""
+    if not day.dates:
+        return
+    ruler_x = None if now is None else round(now / 24 * OUT_W)
+    numbers = [tuple(v * SCALE for v in lab.box) for lab in labels]
+    for hour in range(1, 24):
+        if (hour + day.clock0) % 24:
+            continue
+        text = dt.date.fromisoformat(day.dates[hour]).strftime("%a")
+        width, tall = (4 * len(text) - 1) * TIME_DOT, 5 * TIME_DOT
+        x0, y0 = hour * OUT_W // 24 + 2 * TIME_DOT, (OUT_H - tall) // 2
+        box = (x0 - TIME_DOT, y0 - TIME_DOT, x0 + width + TIME_DOT, y0 + tall + TIME_DOT)
+        if box[2] > OUT_W or (ruler_x is not None and box[0] - 6 < ruler_x < box[2] + 6):
+            continue
+        if any(overlaps(box, b) for b in numbers):
+            continue
+        dots = [(x0 + (4 * i + dx) * TIME_DOT, y0 + dy * TIME_DOT)
+                for i, ch in enumerate(text) for dy, row in enumerate(WEEK[ch])
+                for dx, on in enumerate(row) if on == "#"]
+        for x, y in dots:
+            rect(rows, x - TIME_DOT, y - TIME_DOT, x + 2 * TIME_DOT, y + 2 * TIME_DOT, DARK)
+        for x, y in dots:
+            rect(rows, x, y, x + TIME_DOT, y + TIME_DOT, CREAM)
+
+
 def ruler(rows, now, colour=CREAM):
     """The current time: a line with a pointer on top. Kept whole at both ends of the day."""
     x = max(1, min(OUT_W - 1, round(now / 24 * OUT_W)))
@@ -468,8 +504,8 @@ def blank(now, clock0=0):
     return rows
 
 
-def paint(day):
-    c = Canvas(day)
+def paint(day, with_numbers=True):
+    c = Canvas(day, with_numbers)
     paint_sky(c)
     stars(c)
     horizon_sun(c)
@@ -496,6 +532,7 @@ def render(day, now=None, ruler_colour=CREAM):
     rows = [[px for px in row for _ in range(SCALE)] for row in c.px for _ in range(SCALE)]
     hour_marks(rows, c.labels, day.clock0)
     times(rows, day.clock0, now, c.labels)
+    weekdays(rows, day, now, c.labels)
     if now is not None:
         ruler(rows, now, ruler_colour)
         for lab in c.labels:                  # the ruler passes behind the numbers
@@ -505,3 +542,28 @@ def render(day, now=None, ruler_colour=CREAM):
                     if c.px[y][x] in (DARK, GOLD if lab.high else LOW):
                         rect(rows, x * SCALE, y * SCALE, (x + 1) * SCALE, (y + 1) * SCALE, c.px[y][x])
     return rows
+
+
+
+def inside_arrow(side, x, y):
+    """Is real pixel (x, y) of an hour-wide arrow inside the triangle? It points left for "prev"."""
+    w = OUT_W // 24
+    reach = w * abs(y + .5 - OUT_H / 2) / (OUT_H / 2)    # 0 on the tip's row, the full width at the ends
+    return x >= reach if side == "prev" else x < w - reach
+
+
+def arrow(day, side):
+    """The hour just past one edge of the picture, cut to a triangle pointing away from it, so the
+    weather runs on into it. `day` is the window one hour earlier (side "prev": its first hour is
+    the arrow) or one hour later ("next": its last). Rows of (r, g, b, a); just the sky, without
+    numbers, marks or times."""
+    c, w = paint(day, with_numbers=False), OUT_W // 24
+    x0 = 0 if side == "prev" else OUT_W - w
+    return [[c.px[y // SCALE][(x0 + x) // SCALE] + (255,) if inside_arrow(side, x, y) else (0, 0, 0, 0)
+             for x in range(w)] for y in range(OUT_H)]
+
+
+def blank_arrow(side):
+    """An arrow with no forecast behind it: plain ink, like the blank picture."""
+    return [[INK + (255,) if inside_arrow(side, x, y) else (0, 0, 0, 0) for x in range(OUT_W // 24)]
+            for y in range(OUT_H)]

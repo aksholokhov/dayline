@@ -7,3 +7,6 @@
 #image:hover { background-image: url("hours/frame.png"); background-size: 13px 30px;
                background-position: center; background-repeat: no-repeat; }
 #image:hover image { -gtk-icon-transform: scale(0.846, 0.933); }
+/* The arrows are triangles, not hours: no frame */
+#image.prev:hover, #image.next:hover { background-image: none; }
+#image.prev:hover image, #image.next:hover image { -gtk-icon-transform: none; }

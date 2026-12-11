@@ -19,6 +19,15 @@
 - **Numbers first:** the high (gold) and low (pale blue) get their places before the clouds, rain, sun and moon.
   If a number would hide a short storm, it moves as little as possible, but **its coloured hour mark stays put**.
   If the low would overlap the high, only the high is drawn. The current-time marker passes behind the numbers.
+- **Weekdays:** the day's name ("Fri") in cream just after each 12 AM, halfway up: it's dark then, so it reads,
+  and it's rarely the high or low. Left out under the marker or where a temperature would overlap it.
+- **Other days:** `dayline shift` moves the window by exactly 24 h, as far as the forecast reaches with an hour
+  to spare on both sides. The offset lives in `$XDG_RUNTIME_DIR/dayline/offset` with the time of the last step,
+  and lapses 2 minutes later, so a glance at the bar never shows another day by mistake. A moved picture has no
+  current-time marker. Clicking it still opens linecast, which can only show today.
+- **Arrows:** two more `image` modules (`prev.png`, `next.png`), each the hour just past an edge: the same art as
+  the window one hour earlier or later, without numbers, cut to a triangle (RGBA, see-through outside) that points
+  away from the picture. The sky continues exactly; a cloud can differ, because it belongs to a different window.
 - **Times:** sand-coloured "12a", "6a", "12p" and "6p" along the top, 3/4 of the temperatures' size and a different
   colour. One is left out under the current-time marker's pointer or where a temperature would overlap it.
 - **Hour marks:** bolder every 3 hours. They and the marker use real pixels (26 per hour), because an hour is
@@ -48,8 +57,9 @@ outlines only for keyboard focus.)
 ![The hover box](docs/hover.png)
 
 ## Forecasts
-- [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **yesterday, today and tomorrow** every 15
-  minutes, so the window is covered and there's still a picture for most of a day offline. Hours the forecast
+- [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **two days back and a week ahead** every 15
+  minutes (`PAST_DAYS`, `FORECAST_DAYS`), so the arrows have days to step through and there's still a picture for
+  days offline. Hours the forecast
   doesn't cover are drawn blank; with no forecast for the current hour, the whole bar is. After a failure, it retries after 1, 2, 4, 8 and then 15
   minutes, and keeps the last forecast.
 - After an hour without a new forecast, the marker turns red and the hover text says how old the forecast is. If

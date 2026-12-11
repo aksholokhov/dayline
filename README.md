@@ -23,8 +23,11 @@ again, and **no cloud is ever cut in half**.
 - **The high and low** of those 24 hours, in gold and pale blue. A mark in the same colour shows when each one happens.
 - **Details for every hour:** hover for the temperature, conditions, humidity, wind and any chance of rain or snow.
   A box shows which hour you're pointing at; hours that aren't today name their day ("Thu 3 AM").
-- **A forecast that works offline:** it saves yesterday's, today's and tomorrow's, so the picture keeps going for
-  most of a day without a connection; hours it doesn't cover are blank. If the forecast gets old, the marker turns red.
+- **Other days:** the arrows at both ends step the picture a day back or ahead, through two days back and a week
+  ahead; right-click either one, or wait two minutes, to come back to today. The arrows show the hour just past each
+  edge, so the weather runs on into them, and each day's name ("Fri") sits just after its midnight.
+- **A forecast that works offline:** it saves two days back and a week ahead, so the picture keeps going for days
+  without a connection; hours it doesn't cover are blank. If the forecast gets old, the marker turns red.
 - **Your place, or anywhere else:** `dayline place "Paris" FR` switches the picture to Paris and its time zone.
 - **More detail in one click:** it can open [linecast](https://github.com/ashuttl/linecast), a wonderful weather app
   for the terminal, for the same place.
@@ -60,7 +63,7 @@ best with a bar 30 px tall.
     dayline home 10001 US
    ```
 
-3. **Add it to Waybar.** This prints 24 modules, one for each hour, to paste into your config. Add
+3. **Add it to Waybar.** This prints 24 modules, one for each hour, and the two arrows, to paste into your config. Add
    [`examples/style.css`](examples/style.css) to your stylesheet too, copy the hover boxes next to it, then restart
    Waybar.
 
@@ -99,8 +102,9 @@ time. [`examples/clock.sh`](examples/clock.sh) shows them in the chosen place's 
 | `dayline place` | show the current place |
 | `dayline update` | get the latest forecast now (at most once a minute) |
 | `dayline open` | open linecast for the current place |
+| `dayline shift -1` / `+1` / `0` | show the picture a day back or ahead, or today (what the arrows run) |
 
-Add `--signal 9` to the commands that set your home, switch places or update the forecast to refresh the bar right
+Add `--signal 9` to the commands that set your home, switch places, shift or update the forecast to refresh the bar right
 away. Otherwise, it changes within a minute.
 Temperatures are in °F and wind is in mph. There's no setting for other units yet.
 
