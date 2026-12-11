@@ -21,8 +21,8 @@
   If the low would overlap the high, only the high is drawn. The current-time marker passes behind the numbers.
 - **Weekdays:** the day's name ("Fri") in cream just after each 12 AM, halfway up: it's dark then, so it reads,
   and it's rarely the high or low. Left out under the marker or where a temperature would overlap it.
-- **Other days:** `dayline shift` moves the window by exactly 24 h, as far as the forecast reaches with an hour
-  to spare on both sides. The offset lives in `$XDG_RUNTIME_DIR/dayline/offset` with the time of the last step,
+- **Other days:** `dayline shift` moves the window by exactly 24 h, from today as far ahead as the forecast reaches
+  with an hour to spare on both sides; never before today, so clicking back always ends at today. The offset lives in `$XDG_RUNTIME_DIR/dayline/offset` with the time of the last step,
   and lapses 2 minutes later, so a glance at the bar never shows another day by mistake. A moved picture has no
   current-time marker. Clicking it still opens linecast, which can only show today.
 - **Arrows:** two more `image` modules (`prev.png`, `next.png`), each the hour just past an edge: the same art as
@@ -57,7 +57,7 @@ outlines only for keyboard focus.)
 ![The hover box](docs/hover.png)
 
 ## Forecasts
-- [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **two days back and a week ahead** every 15
+- [Open-Meteo](https://open-meteo.com/) needs no key. dayline gets **yesterday and a week ahead** every 15
   minutes (`PAST_DAYS`, `FORECAST_DAYS`), so the arrows have days to step through and there's still a picture for
   days offline. Hours the forecast
   doesn't cover are drawn blank; with no forecast for the current hour, the whole bar is. After a failure, it retries after 1, 2, 4, 8 and then 15

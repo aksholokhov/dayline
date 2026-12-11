@@ -146,12 +146,13 @@ def neighbour(place, now, days, side):
 
 
 def shift(step, now=None, signal=0):
-    """Move the picture a day back (-1) or ahead (+1), as far as the forecast goes, or back to
-    today (0). Each step restarts the BACK_AFTER countdown."""
+    """Move the picture a day back (-1) or ahead (+1), from today to as far as the forecast goes, or
+    back to today (0). Never before today, so clicking back always ends at today. Each step restarts
+    the BACK_AFTER countdown."""
     now = time.time() if now is None else now
     with lock():
         place = places.current()
-        days = 0 if step == 0 or not place else offset(now) + step
+        days = 0 if step == 0 or not place else max(0, offset(now) + step)
         if days and not reachable(place, now, days):
             days = offset(now)                      # the end of the forecast: stay
         if days:
@@ -214,6 +215,8 @@ def draw(place=None, now=None):
 def arrow_text(place, now, days, side):
     """Hover text for an arrow: which day a click shows, or why it can't."""
     step = -1 if side == "prev" else 1
+    if place and step < 0 and days == 0:
+        return "Today"
     if not place or not reachable(place, now, days + step):
         return "No forecast further " + ("back" if step < 0 else "ahead")
     then = local_now(place, now + (days + step) * DAY)

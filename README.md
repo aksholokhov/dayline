@@ -23,10 +23,11 @@ again, and **no cloud is ever cut in half**.
 - **The high and low** of those 24 hours, in gold and pale blue. A mark in the same colour shows when each one happens.
 - **Details for every hour:** hover for the temperature, conditions, humidity, wind and any chance of rain or snow.
   A box shows which hour you're pointing at; hours that aren't today name their day ("Thu 3 AM").
-- **Other days:** the arrows at both ends step the picture a day back or ahead, through two days back and a week
-  ahead; right-click either one, or wait two minutes, to come back to today. The arrows show the hour just past each
+- **Other days:** the arrows at both ends step the picture a day ahead or back, through the week ahead but never
+  before today, so clicking back always brings you home; right-click either one, or wait two minutes, to come back
+  to today too. The arrows show the hour just past each
   edge, so the weather runs on into them, and each day's name ("Fri") sits just after its midnight.
-- **A forecast that works offline:** it saves two days back and a week ahead, so the picture keeps going for days
+- **A forecast that works offline:** it saves yesterday and a week ahead, so the picture keeps going for days
   without a connection; hours it doesn't cover are blank. If the forecast gets old, the marker turns red.
 - **Your place, or anywhere else:** `dayline place "Paris" FR` switches the picture to Paris and its time zone.
 - **More detail in one click:** it can open [linecast](https://github.com/ashuttl/linecast), a wonderful weather app

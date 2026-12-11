@@ -293,7 +293,7 @@ class Arrows(Base):
     def test_steps_a_day_and_stops_at_the_ends(self):
         self.assertEqual([app.shift(+1, self.t) for _ in range(3)], [1, 2, 2])      # the 1st is the last day
         self.assertIn("Tue 1 AM", self.slice_text(14)[1])                        # 2 days on, exactly
-        self.assertEqual([app.shift(-1, self.t) for _ in range(5)], [1, 0, -1, -2, -2])
+        self.assertEqual([app.shift(-1, self.t) for _ in range(4)], [1, 0, 0, 0])   # never before today
         self.assertEqual(app.shift(0, self.t), 0)
         self.assertFalse(os.path.exists(app.offset_path()))
 
@@ -320,11 +320,12 @@ class Arrows(Base):
             self.assertEqual(px[30][13][:3], sky[30 // 4][(x0 + 13) // 4])      # the middle: inside
             self.assertEqual(px[0][13 if side == "prev" else 12][3], 0)          # a corner: see-through
             self.assertEqual(px[30][13][3], 255)
-        self.assertIn("Back 24 h: Friday 27 Nov", self.slice_text("prev")[1])
-        app.shift(-1, self.t)
-        self.assertIn("Ahead 24 h: today", self.slice_text("next")[1])
-        app.shift(-1, self.t)
-        self.assertIn("No forecast further back", self.slice_text("prev")[1])
+        self.assertIn("Today", self.slice_text("prev")[1])
+        app.shift(+1, self.t)
+        self.assertIn("Back 24 h: today", self.slice_text("prev")[1])
+        for _ in range(3):
+            app.shift(+1, self.t)
+        self.assertIn("No forecast further ahead", self.slice_text("next")[1])
 
     def test_weekday_after_midnight(self):
         day = weather.window(response("2026-11-27", days=3), app.window_start(NY, at(NY, 2026, 11, 28, 15, 0)))

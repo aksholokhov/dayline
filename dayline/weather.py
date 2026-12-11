@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 URL = "https://api.open-meteo.com/v1/forecast"
-PAST_DAYS, FORECAST_DAYS = 2, 8    # the arrows step through these, a day at a time
+PAST_DAYS, FORECAST_DAYS = 1, 8    # the window reaches 4 h back; the arrows step through the week ahead
 HOURLY = ("temperature_2m", "relative_humidity_2m", "weather_code", "cloud_cover", "is_day",
           "precipitation_probability", "precipitation", "wind_speed_10m", "wind_gusts_10m",
           "wind_direction_10m")
@@ -175,8 +175,8 @@ def get_json(url, timeout=15):
 
 
 def fetch_raw(lat, lon):
-    """Two days back and a week ahead: the window reaches 3 hours back and 20 ahead, the arrows
-    step it a day at a time through the rest, and there's still a picture for days offline."""
+    """Yesterday and a week ahead: the window reaches 3 hours back (4 with its arrow) and 20 ahead,
+    the arrows step it a day at a time through the week, and there's still a picture for days offline."""
     data = get_json(url_for(lat, lon))
     parse(data)                    # don't let a broken response replace a good forecast
     return data
